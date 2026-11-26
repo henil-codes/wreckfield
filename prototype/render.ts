@@ -17,7 +17,10 @@ export type Scene = {
   debris: readonly Debris[];
   /** debris id -> 0..1 glow, decays each frame */
   pulses: ReadonlyMap<string, number>;
+  /** Curved guide: only on a player's first launch ever (tutorial). */
   ghost: readonly number[] | null;
+  /** Full paths of this player's earlier stages today, drawn faintly. */
+  pastTrails: readonly (readonly number[])[];
   /** flat x, y pairs, oldest first */
   trail: readonly number[];
   probe: Vec | null;
@@ -189,9 +192,22 @@ export function render(
     ctx.fillText(`"${d.epitaph}"`, d.x, d.y - size - 2 * px);
   }
 
-  // Ghost guide
+  // Earlier stages today: faint full paths, so a miss teaches you the gravity.
+  if (s.pastTrails.length > 0) {
+    ctx.strokeStyle = 'rgba(160, 175, 255, 0.22)';
+    ctx.lineWidth = 1.5 * px;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([]);
+    for (const t of s.pastTrails) {
+      if (t.length < 4) continue;
+      polyline(ctx, t, 0, t.length);
+      ctx.stroke();
+    }
+  }
+
+  // Ghost guide (tutorial only)
   if (s.ghost && s.ghost.length > 3) {
-    ctx.strokeStyle = 'rbga(92, 242, 255, 0.55)';
+    ctx.strokeStyle = 'rgba(92, 242, 255, 0.55)';
     ctx.lineWidth = 2.5 * px;
     ctx.setLineDash([2 * px, 8 * px]);
     ctx.lineCap = 'round';
@@ -200,17 +216,43 @@ export function render(
     ctx.setLineDash([]);
   }
 
-  // Aim arrow
+  // Aim: straight line only (direction + power). No gravity shown.
   if (s.aim) {
     const { from, v, power } = s.aim;
-    const len = 50 + 110 * power;
     const n = Math.hypot(v.x, v.y) || 1;
-    ctx.strokeStyle = `hsl(${190 - 150 * power}, 100%, 65%)`;
-    ctx.lineWidth = 4 * px;
+    const ux = v.x / n;
+    const uy = v.y / n;
+    const color = `hsl(${190 - 150 * power}, 100%, 65%)`;
+    // Long faint direction line
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 1.5 * px;
+    ctx.setLineDash([10 * px, 8 * px]);
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
-    ctx.lineTo(from.x + (v.x / n) * len, from.y + (v.y / n) * len);
+    ctx.lineTo(from.x + ux * 420, from.y + uy * 420);
     ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    // Solid power arrow
+    const len = 50 + 130 * power;
+    const tipX = from.x + ux * len;
+    const tipY = from.y + uy * len;
+    ctx.lineWidth = 4 * px;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+    // Arrowhead: perpendicular is (-uy, ux), no trig needed
+    const h = 14 * px;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(tipX + ux * h, tipY + uy * h);
+    ctx.lineTo(tipX - uy * h * 0.6, tipY + ux * h * 0.6);
+    ctx.lineTo(tipX + uy * h * 0.6, tipY - ux * h * 0.6);
+    ctx.closePath();
+    ctx.fill();
   }
 
   // Trail: fading neon segments

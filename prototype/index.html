@@ -12,22 +12,25 @@
   <body>
     <canvas id="field"></canvas>
     <div id="hud"></div>
-    <div id="dev">
-      <input id="seed" placeholder="seed" />
-      <select id="arch">
-        <option value="gate">gate</option>
-        <option value="slingshot">slingshot</option>
-        <option value="binary">binary</option>
-        <option value="maze">maze</option>
-      </select>
-      <button id="newField">New field</button>
-      <button id="resetDay">Reset my day</button>
-      <button id="bots">+20 bot players</button>
-      <button id="clear">Clear debris</button>
-      <label><input id="sunday" type="checkbox" />Graveyard Sunday</label>
-      <label><input id="zones" type="checkbox" />zones</label>
-      <select id="epitaph"></select>
-    </div>
+    <details id="dev">
+      <summary title="Developer tools">⚙</summary>
+      <div class="dev-body">
+        <input id="seed" placeholder="seed" />
+        <select id="arch">
+          <option value="gate">gate</option>
+          <option value="slingshot">slingshot</option>
+          <option value="binary">binary</option>
+          <option value="maze">maze</option>
+        </select>
+        <button id="newField">New field</button>
+        <button id="resetDay">Reset my day</button>
+        <button id="bots">+20 bot players</button>
+        <button id="clear">Clear debris</button>
+        <button id="tutorial">Replay tutorial</button>
+        <label><input id="sunday" type="checkbox" />Graveyard Sunday</label>
+        <label><input id="zones" type="checkbox" />zones</label>
+      </div>
+    </details>
     <button id="launch" disabled>LAUNCH</button>
     <div id="panel" hidden></div>
     <script type="module" src="./main.ts"></script>

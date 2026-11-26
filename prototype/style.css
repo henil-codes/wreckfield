@@ -25,6 +25,7 @@ canvas {
   top: 10px;
   left: 0;
   right: 0;
+  padding: 0 52px;
   text-align: center;
   pointer-events: none;
   font-weight: 600;
@@ -33,17 +34,43 @@ canvas {
 }
 #dev {
   position: fixed;
-  top: 36px;
-  left: 8px;
+  top: 8px;
   right: 8px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  opacity: 0.55;
+  z-index: 10;
   font-size: 12px;
 }
-#dev:hover {
+#dev summary {
+  list-style: none;
+  cursor: pointer;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  border-radius: 50%;
+  font-size: 18px;
+  background: #111528cc;
+  border: 1px solid #2a3160;
+  opacity: 0.6;
+}
+#dev summary::-webkit-details-marker {
+  display: none;
+}
+#dev[open] summary,
+#dev summary:hover {
   opacity: 1;
+}
+#dev .dev-body {
+  margin-top: 6px;
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #0b0f22f2;
+  border: 1px solid #2a3160;
+  box-shadow: 0 0 24px #000;
 }
 #dev input,
 #dev select,
@@ -53,10 +80,16 @@ canvas {
   color: inherit;
   border: 1px solid #2a3160;
   border-radius: 6px;
-  padding: 3px 6px;
+  padding: 5px 8px;
 }
-#dev input#seed {
-  width: 140px;
+#dev button {
+  cursor: pointer;
+  text-align: left;
+}
+#dev label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 #launch {
   position: fixed;
