@@ -1,93 +1,183 @@
 import { Hono } from 'hono';
-import { context, redis, reddit } from '@devvit/web/server';
+import { context, redis } from '@devvit/web/server';
 import type {
-  DecrementResponse,
-  IncrementResponse,
-  InitResponse,
+  ErrorResponse,
+  FieldResponse,
+  LaunchResponse,
+  PlayerState,
 } from '../../shared/api';
-
-type ErrorResponse = {
-  status: 'error';
-  message: string;
-};
+import { epitaphFor } from '../../shared/epitaphs';
+import {
+  STAGES_PER_DAY,
+  pilotRank,
+  placeWreck,
+  scoreRun,
+  simulateStage,
+  usedDebris,
+  type Debris,
+} from '../../shared/physics';
+import { keys } from '../core/keys';
+import {
+  addStoredDebris,
+  launchCount,
+  loadDay,
+  loadDebris,
+  loadPlayer,
+  loadStats,
+  savePlayer,
+} from '../core/store';
 
 export const api = new Hono();
 
-api.get('/init', async (c) => {
-  const { postId } = context;
+const fail = (message: string): ErrorResponse => ({ type: 'error', message });
+const round1 = (n: number): number => Math.round(n * 10) / 10;
 
-  if (!postId) {
-    console.error('API Init Error: postId not found in devvit context');
-    return c.json<ErrorResponse>(
-      {
-        status: 'error',
-        message: 'postId is required but missing from context',
-      },
-      400
-    );
-  }
+api.get('/field', async (c) => {
+  const { postId, userId, username } = context;
+  if (!postId) return c.json(fail('Open this from a Wreckfield post.'), 400);
 
-  try {
-    const [count, username] = await Promise.all([
-      redis.get('count'),
-      reddit.getCurrentUsername(),
-    ]);
+  const day = await loadDay(postId);
+  if (!day) return c.json(fail('This post has no Wreckfield field.'), 404);
 
-    return c.json<InitResponse>({
-      type: 'init',
-      postId: postId,
-      count: count ? parseInt(count) : 0,
-      username: username ?? 'anonymous',
-    });
-  } catch (error) {
-    console.error(`API Init Error for post ${postId}:`, error);
-    let errorMessage = 'Unknown error during initialization';
-    if (error instanceof Error) {
-      errorMessage = `Initialization failed: ${error.message}`;
-    }
-    return c.json<ErrorResponse>(
-      { status: 'error', message: errorMessage },
-      400
-    );
-  }
-});
+  const count = await launchCount(postId);
+  const [debris, stats, me] = await Promise.all([
+    loadDebris(postId, count, day.plan.graveyard),
+    loadStats(postId),
+    userId ? loadPlayer(postId, userId, day.field) : Promise.resolve(null),
+  ]);
 
-api.post('/increment', async (c) => {
-  const { postId } = context;
-  if (!postId) {
-    return c.json<ErrorResponse>(
-      {
-        status: 'error',
-        message: 'postId is required',
-      },
-      400
-    );
-  }
-
-  const count = await redis.incrBy('count', 1);
-  return c.json<IncrementResponse>({
-    count,
+  return c.json<FieldResponse>({
+    type: 'field',
     postId,
-    type: 'increment',
+    username: username ?? null,
+    dayKey: day.plan.dayKey,
+    dayNumber: day.plan.dayNumber,
+    weekday: day.plan.weekday,
+    graveyard: day.plan.graveyard,
+    field: day.field,
+    debris,
+    me,
+    stats,
   });
 });
 
-api.post('/decrement', async (c) => {
-  const { postId } = context;
-  if (!postId) {
-    return c.json<ErrorResponse>(
-      {
-        status: 'error',
-        message: 'postId is required',
-      },
-      400
-    );
+api.post('/launch', async (c) => {
+  // Identity comes only from the Devvit context, never from the request body.
+  const { postId, userId, username } = context;
+  if (!postId) return c.json(fail('Open this from a Wreckfield post.'), 400);
+  if (!userId || !username) return c.json(fail('Log in to launch.'), 401);
+
+  const body: unknown = await c.req.json().catch(() => null);
+  const vx =
+    typeof body === 'object' && body !== null && 'vx' in body
+      ? body.vx
+      : undefined;
+  const vy =
+    typeof body === 'object' && body !== null && 'vy' in body
+      ? body.vy
+      : undefined;
+  if (typeof vx !== 'number' || typeof vy !== 'number') {
+    return c.json(fail('Bad launch vector.'), 400);
   }
 
-  const count = await redis.incrBy('count', -1);
-  return c.json<DecrementResponse>({
-    count,
-    postId,
-    type: 'decrement',
+  const day = await loadDay(postId);
+  if (!day) return c.json(fail('This post has no Wreckfield field.'), 404);
+  const { field, plan } = day;
+
+  const before = await loadPlayer(postId, userId, field);
+  if (before.landed) return c.json(fail('You already landed today.'), 409);
+
+  // Atomic stage limit: concurrent requests can't both get the same stage.
+  const stage = await redis.incrBy(keys.stages(postId, userId), 1);
+  if (stage > STAGES_PER_DAY) return c.json(fail('No stages left today.'), 409);
+
+  // Each launch weakens all existing debris (traffic-based fading).
+  const count = await redis.incrBy(keys.launches(postId), 1);
+  const debris = await loadDebris(postId, count, plan.graveyard);
+
+  // simulateStage clamps the vector itself.
+  const result = simulateStage(field, debris, before.start, { x: vx, y: vy });
+
+  const me: PlayerState = {
+    ...before,
+    stagesUsed: stage,
+    tutorialDone: true,
+    pastTrails: [...before.pastTrails],
+  };
+  let wreck: Debris | null = null;
+  let score: LaunchResponse['score'] = null;
+  let assistsTo: string[] = [];
+  let usedOwnWreck = false;
+
+  const writes: Promise<unknown>[] = [
+    redis.hSet(keys.user(userId), { tutorialDone: '1' }),
+  ];
+  if (stage === 1) writes.push(redis.hIncrBy(keys.stats(postId), 'players', 1));
+
+  if (result.outcome === 'landed') {
+    const others = usedDebris(result, debris, username);
+    usedOwnWreck = usedDebris(result, debris, null).length > others.length;
+    score = scoreRun({
+      landed: true,
+      stagesUsed: stage,
+      landingSpeed: result.landingSpeed,
+      slingshots: others.length,
+    });
+    assistsTo = others
+      .map((id) => debris.find((d) => d.id === id)?.owner)
+      .filter((o): o is string => o !== undefined);
+    me.landed = true;
+    me.score = score.total;
+    me.start = field.beacon;
+    writes.push(redis.hIncrBy(keys.stats(postId), 'landings', 1));
+    writes.push(
+      redis.zAdd(keys.lbPilot(postId), {
+        member: username,
+        score: pilotRank(stage, score.precision),
+      })
+    );
+    for (const owner of assistsTo) {
+      writes.push(redis.zIncrBy(keys.lbAssists(postId), owner, 1));
+    }
+  } else {
+    const at = result.wreck ? placeWreck(field, result.wreck) : null;
+    if (at) {
+      const id = `${userId}:${stage}`;
+      const epitaph = epitaphFor(result.outcome, id);
+      await addStoredDebris(postId, {
+        id,
+        x: at.x,
+        y: at.y,
+        owner: username,
+        epitaph,
+        born: count,
+      });
+      wreck = { id, x: at.x, y: at.y, owner: username, epitaph, strength: 1 };
+    }
+    me.start = result.next;
+    me.pastTrails.push(result.path.map(round1));
+  }
+
+  writes.push(savePlayer(postId, userId, me));
+  await Promise.all(writes);
+
+  const [debrisAfter, stats] = await Promise.all([
+    loadDebris(postId, count, plan.graveyard),
+    loadStats(postId),
+  ]);
+
+  return c.json<LaunchResponse>({
+    type: 'launch',
+    stage,
+    outcome: result.outcome,
+    path: result.path.map(round1),
+    steps: result.steps,
+    wreck,
+    score,
+    assistsTo,
+    usedOwnWreck,
+    me,
+    debris: debrisAfter,
+    stats,
   });
 });

@@ -95,3 +95,22 @@ export function usedDebris(
     .sort((a, b) => b[1] - a[1])
     .map(([id]) => id);
 }
+
+/**
+ * Strength of a piece born at launch number `born` once the post has seen
+ * `launchCount` launches. Server-only (Math.pow), so it never affects
+ * client/server determinism: the client receives strengths from the server.
+ */
+export function strengthAt(
+  born: number,
+  launchCount: number,
+  frozen: boolean
+): number {
+  if (frozen) return 1;
+  const age = Math.max(0, launchCount - born);
+  return DEBRIS_DECAY_PER_LAUNCH ** age;
+}
+
+export function isActiveStrength(strength: number): boolean {
+  return strength >= DEBRIS_MIN_STRENGTH;
+}

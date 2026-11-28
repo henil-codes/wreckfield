@@ -1,0 +1,23 @@
+/** Every Redis key in one place. Redis is already scoped per subreddit install. */
+export const keys = {
+  /** JSON: { plan, field } for a daily post */
+  day: (postId: string) => `day:${postId}`,
+  /** postId of the daily post for a UTC day */
+  dayPost: (dayKey: string) => `daypost:${dayKey}`,
+  /** hash: debrisId -> JSON StoredDebris */
+  debris: (postId: string) => `debris:${postId}`,
+  /** counter: total launches on the post (drives debris fading) */
+  launches: (postId: string) => `launches:${postId}`,
+  /** hash: players, landings */
+  stats: (postId: string) => `stats:${postId}`,
+  /** counter: stages reserved by a user on a post (atomic limit) */
+  stages: (postId: string, userId: string) => `stages:${postId}:${userId}`,
+  /** hash: player state on a post */
+  player: (postId: string, userId: string) => `player:${postId}:${userId}`,
+  /** hash: per-user, across days (tutorialDone, ...) */
+  user: (userId: string) => `user:${userId}`,
+  /** sorted set: username -> pilotRank */
+  lbPilot: (postId: string) => `lb:${postId}:pilot`,
+  /** sorted set: username -> assists */
+  lbAssists: (postId: string) => `lb:${postId}:assists`,
+};
