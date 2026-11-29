@@ -60,3 +60,11 @@ export function scoreRun(run: RunSummary): ScoreBreakdown {
 export function pilotRank(stagesUsed: number, precision: number): number {
   return (4 - stagesUsed) * 1000 + precision;
 }
+
+export function decodePilotRank(rank: number): {
+  stagesUsed: number;
+  precision: number;
+} {
+  const stagesUsed = 4 - Math.floor(rank / 1000);
+  return { stagesUsed, precision: rank - (4 - stagesUsed) * 1000 };
+}

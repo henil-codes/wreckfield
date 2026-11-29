@@ -20,24 +20,38 @@
   "menu": {
     "items": [
       {
-        "label": "Create a new post",
-        "description": "wreckfield",
+        "label": "Wreckfield: today's post",
+        "description": "Create (or open) today's Wreckfield",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
       },
       {
-        "label": "Example form",
-        "description": "Show a simple form",
+        "label": "Wreckfield: extra test field",
+        "description": "Testing: a new post with its own field",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
+        "endpoint": "/internal/menu/post-create-test"
+      },
+      {
+        "label": "Wreckfield: reset my stages",
+        "description": "Testing: 3 fresh stages for you on this post",
+        "location": "post",
+        "forUserType": "moderator",
+        "postFilter": "currentApp",
+        "endpoint": "/internal/menu/reset-me"
       }
     ]
   },
-  "forms": {
-    "exampleForm": "/internal/form/example-submit"
-  },
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post",
+        "cron": "1 * * * *"
+      }
+    }
+  }
+  ,
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"
   },

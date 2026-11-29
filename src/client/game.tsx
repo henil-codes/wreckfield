@@ -1,78 +1,241 @@
 import './index.css';
 
-import { StrictMode } from 'react';
+import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { navigateTo } from '@devvit/web/client';
-import { useCounter } from './hooks/useCounter';
+import { showToast } from '@devvit/web/client';
+import type {
+  CommunityStats,
+  FieldResponse,
+  LaunchResponse,
+  PlayerState,
+} from '../shared/api';
+import { dayLabel } from '../shared/daily';
+import { STAGES_PER_DAY } from '../shared/physics';
+import { fetchField, postLaunch } from './api';
+import { Engine, IGNITION_MS } from './game/engine';
+import { Results } from './game/Results';
+
+type Panel = { title: string; big: string | null; lines: string[] };
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+const AIM_HINT = 'Drag anywhere to aim, then LAUNCH';
+
+function communityLine(s: CommunityStats): string {
+  return `${s.landings} landed · ${s.players} pilots today`;
+}
+
+function donePanel(me: PlayerState, stats: CommunityStats): Panel {
+  return me.landed
+    ? {
+        title: 'You landed today',
+        big: me.score === null ? null : String(me.score),
+        lines: ['Come back tomorrow for a new field.', communityLine(stats)],
+      }
+    : {
+        title: 'Your probe is spent',
+        big: null,
+        lines: [
+          "Your debris is now part of today's field.",
+          'Every landing that uses it earns you an assist.',
+          communityLine(stats),
+        ],
+      };
+}
+
+function resultPanel(res: LaunchResponse): Panel | null {
+  if (res.outcome === 'landed' && res.score) {
+    const s = res.score;
+    const lines = [
+      `landing ${s.landing} · precision ${s.precision} · slingshots ${s.slingshots} · stage bonus ${s.stageBonus}`,
+    ];
+    if (res.assistsTo.length > 0) {
+      lines.push(
+        `Assists earned by ${res.assistsTo.map((o) => `u/${o}`).join(', ')}`
+      );
+    }
+    if (res.usedOwnWreck)
+      lines.push('Your own wreck helped too (no points for yourself)');
+    lines.push(communityLine(res.stats));
+    return {
+      title: res.stage === 1 ? 'ACE' : `Landed on stage ${res.stage}`,
+      big: String(s.total),
+      lines,
+    };
+  }
+  if (res.me.stagesUsed >= STAGES_PER_DAY) return donePanel(res.me, res.stats);
+  return null;
+}
+
+function missNote(res: LaunchResponse): string {
+  const why =
+    res.outcome === 'crashed'
+      ? 'Crashed'
+      : res.outcome === 'lost'
+        ? 'Lost in space'
+        : 'Out of fuel';
+  const tag = res.wreck ? ` “${res.wreck.epitaph}”` : '';
+  const next = res.me.stagesUsed + 1;
+  return res.outcome === 'lost'
+    ? `${why}${tag}. Stage ${next} restarts where the last one began`
+    : `${why}${tag}. Stage ${next} launches from here`;
+}
 
 export const App = () => {
-  const { count, username, loading, increment, decrement } = useCounter();
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<Engine | null>(null);
+  const [data, setData] = useState<FieldResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(AIM_HINT);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [panelOpen, setPanelOpen] = useState(true);
+
+  // Create the canvas engine once, then load today's field.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const engine = new Engine(canvas, setArmed);
+    engineRef.current = engine;
+    let alive = true;
+
+    fetchField()
+      .then((d) => {
+        if (!alive) return;
+        setData(d);
+        const me = d.me;
+        engine.setScene({
+          field: d.field,
+          debris: d.debris,
+          start: me ? me.start : d.field.launcher,
+          pastTrails: me ? me.pastTrails : [],
+          tutorial: me ? !me.tutorialDone : false,
+        });
+        if (!me) {
+          setNote('Log in to Reddit to launch');
+        } else if (me.landed || me.stagesUsed >= STAGES_PER_DAY) {
+          setPanel(donePanel(me, d.stats));
+        } else {
+          engine.setInputEnabled(true);
+          if (!me.tutorialDone)
+            setNote(
+              'First launch: the dotted curve shows gravity. Only this once!'
+            );
+        }
+      })
+      .catch((e: unknown) => {
+        if (alive)
+          setError(e instanceof Error ? e.message : 'Could not load the field');
+      });
+
+    return () => {
+      alive = false;
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const launch = useCallback(async () => {
+    const engine = engineRef.current;
+    const v = engine?.currentLaunch();
+    if (!engine || !v || !data || busy) return;
+    setBusy(true);
+    setArmed(false);
+    engine.ignite();
+    try {
+      const [res] = await Promise.all([postLaunch(v), wait(IGNITION_MS)]);
+      setNote(`Stage ${res.stage} away`);
+      await engine.fly(res.path, res.steps);
+      engine.setScene({
+        field: data.field,
+        debris: res.debris,
+        start: res.me.start,
+        pastTrails: res.me.pastTrails,
+        tutorial: false,
+      });
+      const p = resultPanel(res);
+      if (p) {
+        setPanel(p);
+      } else {
+        setNote(missNote(res));
+        engine.setInputEnabled(true);
+      }
+    } catch (e: unknown) {
+      engine.cancelIgnite();
+      engine.setInputEnabled(true);
+      showToast(e instanceof Error ? e.message : 'Launch failed');
+    } finally {
+      setBusy(false);
+    }
+  }, [data, busy]);
+
+  const stage = data?.me ? Math.min(data.me.stagesUsed + 1, STAGES_PER_DAY) : 1;
+  const header = data
+    ? `${dayLabel(data.dayNumber)} · ${data.field.archetype.toUpperCase()}${data.graveyard ? ' · GRAVEYARD SUNDAY' : ''}`
+    : 'Wreckfield';
+
   return (
-    <div className="flex relative flex-col justify-center items-center min-h-screen gap-4 bg-white dark:bg-gray-900">
-      <img
-        className="object-contain w-1/2 max-w-[250px] mx-auto"
-        src="/snoo.png"
-        alt="Snoo"
+    <div className="fixed inset-0 bg-[#05060d] text-[#dfe6ff] select-none">
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 w-full h-full touch-none"
       />
-      <div className="flex flex-col items-center gap-2">
-        <h1 className="text-2xl font-bold text-center text-gray-900 dark:text-gray-100">
-          {username ? `Hey ${username} 👋` : ''}
-        </h1>
-        <p className="text-base text-center text-gray-600 dark:text-gray-300">
-          Edit{' '}
-          <span className="bg-[#e5ebee] dark:bg-gray-700 px-1 py-0.5 rounded">
-            src/client/game.tsx
-          </span>{' '}
-          to get started.
-        </p>
+
+      <div className="absolute top-2 inset-x-0 px-3 text-center text-[13px] font-semibold tracking-wide pointer-events-none [text-shadow:0_0_8px_#000]">
+        {error ?? `${header} · stage ${stage}/${STAGES_PER_DAY} — ${note}`}
       </div>
-      <div className="flex items-center justify-center mt-5">
+
+      {panel && !panelOpen && (
         <button
-          className="flex items-center justify-center bg-[#d93900] dark:bg-orange-600 text-white w-14 h-14 text-[2.5em] rounded-full cursor-pointer font-mono leading-none transition-colors hover:bg-[#c23300] dark:hover:bg-orange-700"
-          onClick={decrement}
-          disabled={loading}
+          className="absolute left-1/2 bottom-5 -translate-x-1/2 px-8 py-3 rounded-full font-bold tracking-[0.14em] border border-[#5cf2ff] text-[#5cf2ff] bg-[#05060dcc]"
+          onClick={() => setPanelOpen(true)}
         >
-          -
+          RESULTS
         </button>
-        <span className="text-[1.8em] font-medium mx-5 min-w-[50px] text-center leading-none text-gray-900 dark:text-white">
-          {loading ? '...' : count}
-        </span>
+      )}
+
+      {!panel && (
         <button
-          className="flex items-center justify-center bg-[#d93900] dark:bg-orange-600 text-white w-14 h-14 text-[2.5em] rounded-full cursor-pointer font-mono leading-none transition-colors hover:bg-[#c23300] dark:hover:bg-orange-700"
-          onClick={increment}
-          disabled={loading}
+          className="absolute left-1/2 bottom-5 -translate-x-1/2 px-11 py-3.5 rounded-full font-extrabold text-lg tracking-[0.18em] text-[#05060d] bg-[#5cf2ff] shadow-[0_0_24px_#5cf2ff99] disabled:opacity-25 disabled:shadow-none transition-opacity active:scale-95"
+          disabled={!armed || busy}
+          onClick={() => void launch()}
         >
-          +
+          LAUNCH
         </button>
-      </div>
-      <footer className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-3 text-[0.8em] text-gray-600 dark:text-gray-400">
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://developers.reddit.com/docs')}
-        >
-          Docs
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://www.reddit.com/r/Devvit')}
-        >
-          r/Devvit
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://discord.com/invite/R7yu2wh9Qz')}
-        >
-          Discord
-        </button>
-      </footer>
+      )}
+
+      {panel && panelOpen && (
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(92vw,380px)] max-h-[88vh] overflow-y-auto p-5 rounded-2xl bg-[#0b0f22ee] border border-[#2a3160] text-center shadow-[0_0_40px_#000]">
+          <h2 className="text-[22px] font-bold mb-2">{panel.title}</h2>
+          {panel.big && (
+            <p className="text-[34px] font-extrabold text-[#5cf2ff]">
+              {panel.big}
+            </p>
+          )}
+          {panel.lines.map((l) => (
+            <p key={l} className="my-1.5 text-[#aab4e8] text-sm">
+              {l}
+            </p>
+          ))}
+          <Results />
+          <button
+            className="mt-3 px-4 py-2 rounded-full border border-[#5cf2ff] text-[#5cf2ff] text-sm"
+            onClick={() => setPanelOpen(false)}
+          >
+            View the field
+          </button>
+        </div>
+      )}
     </div>
   );
 };
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-);
+const root = document.getElementById('root');
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>
+  );
+}

@@ -4,7 +4,6 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
-import { parseResponse } from 'hono/client';
 
 export default defineConfig([
   tseslint.configs.recommended,
@@ -35,12 +34,12 @@ export default defineConfig([
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
-    files: ['src/**/*.ts'],
+    files: ['src/**/*.test.ts'],
     languageOptions: {
       ecmaVersion: 2023,
       globals: globals.node,
       parserOptions: {
-        project: ['./tools/tscofing.scripts.json'],
+        project: ['./tools/tsconfig.scripts.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },

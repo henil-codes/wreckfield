@@ -2,29 +2,34 @@ import {
   MAX_LAUNCH_SPEED,
   MIN_LAUNCH_SPEED,
   STAGES_PER_DAY,
-} from './constants';
-import { addDebris, decayDebris, placeWreck, usedDebris } from './debris';
-import { generateField } from './field';
-import { EPITAPHS } from '../epitaphs';
-import { pick, range, rngFromString, type Rng } from './rng';
-import { scoreRun } from './scoring';
-import { minDistanceTo, simulateStage } from './simulate';
-import type { Archetype, Debris, Field, Vec } from './types';
+} from './constants.ts';
+import { addDebris, decayDebris, placeWreck, usedDebris } from './debris.ts';
+import { generateField } from './field.ts';
+import { epitaphFor } from '../epitaphs.ts';
+import { range, rngFromString, type Rng } from './rng.ts';
+import { scoreRun } from './scoring.ts';
+import { minDistanceTo, simulateStage } from './simulate.ts';
+import type { Archetype, Debris, Field, Vec } from './types.ts';
 
 /**
- * A bot "player". `candidates` = how many full shots it previews before
- * commiting (a stand-in for skill); `noise` = aim error as a fraction of
- * max speed, applied after choosing.
+ * A bot "player". Players only see a straight aim line, so a bot models a
+ * human's gravity intuition: it "imagines" `candidates` full shots, picks the
+ * best, then misses its own intent by `noise` (aim error as a fraction of max
+ * speed). Later stages are more accurate because the player has seen how
+ * gravity took their previous shot (STAGE_LEARNING).
  */
 export type BotProfile = { candidates: number; noise: number };
 
+/** Aim-noise multiplier for stages 1, 2, 3. */
+export const STAGE_LEARNING: readonly number[] = [1, 0.6, 0.4];
+
 /** Mixed population: a few sharp players, mostly casual ones. Calibrate against real play. */
 export const DEFAULT_POPULATION: readonly BotProfile[] = [
-  { candidates: 32, noise: 0.004 },
-  { candidates: 16, noise: 0.008 },
-  { candidates: 10, noise: 0.012 },
-  { candidates: 6, noise: 0.016 },
-  { candidates: 4, noise: 0.02 },
+  { candidates: 32, noise: 0.01 },
+  { candidates: 16, noise: 0.02 },
+  { candidates: 10, noise: 0.03 },
+  { candidates: 6, noise: 0.04 },
+  { candidates: 4, noise: 0.05 },
 ];
 
 function randomLaunch(rng: Rng): Vec {
@@ -51,7 +56,8 @@ export function botChooseLaunch(
   debris: readonly Debris[],
   start: Vec,
   rng: Rng,
-  profile: BotProfile
+  profile: BotProfile,
+  stage = 1
 ): Vec {
   let best = randomLaunch(rng);
   let bestScore = Infinity;
@@ -65,7 +71,8 @@ export function botChooseLaunch(
       best = v;
     }
   }
-  const s = profile.noise * MAX_LAUNCH_SPEED;
+  const learn = STAGE_LEARNING[stage - 1] ?? 1;
+  const s = profile.noise * learn * MAX_LAUNCH_SPEED;
   return { x: best.x + gaussian(rng) * s, y: best.y + gaussian(rng) * s };
 }
 
@@ -90,7 +97,7 @@ export function playBotRun(
   let start: Vec = field.launcher;
   for (let stage = 1; stage <= STAGES_PER_DAY; stage++) {
     debris = decayDebris(debris, frozen);
-    const v = botChooseLaunch(field, debris, start, rng, profile);
+    const v = botChooseLaunch(field, debris, start, rng, profile, stage);
     const res = simulateStage(field, debris, start, v);
     if (res.outcome === 'landed') {
       const used = usedDebris(res, debris, owner);
@@ -111,12 +118,13 @@ export function playBotRun(
     if (res.wreck) {
       const at = placeWreck(field, res.wreck);
       if (at) {
+        const id = `${owner}:${stage}`;
         debris = addDebris(debris, {
-          id: `${owner}:${stage}`,
+          id,
           x: at.x,
           y: at.y,
           owner,
-          epitaph: pick(rng, EPITAPHS),
+          epitaph: epitaphFor(res.outcome, id),
           strength: 1,
         });
       }

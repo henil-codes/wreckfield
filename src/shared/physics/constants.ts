@@ -47,5 +47,8 @@ export const NO_WRECK_LAUNCHER = 110;
 export const WRECK_EDGE_INSET = 24;
 export const WRECk_SURFACE_GAP = 6;
 
-export const GHOST_FRACTION_FIRST = 0.3;
-export const GHOST_FRACTION = 0.15;
+/**
+ * Normal launches show only a straight aim line: reading gravity is the skill.
+ * A player's very first launch ever shows this fraction of the curved path as a tutorial.
+ */
+export const TUTORIAL_GUIDE_FRACTION = 0.2;
