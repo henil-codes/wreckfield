@@ -159,6 +159,18 @@ api.post('/launch', async (c) => {
     me.score = score.total;
     me.start = field.beacon;
     writes.push(redis.hIncrBy(keys.stats(postId), 'landings', 1));
+    if (stage === 1) writes.push(redis.hIncrBy(keys.stats(postId), 'aces', 1));
+    for (const id of others) {
+      const d = debris.find((x) => x.id === id);
+      if (!d) continue;
+      writes.push(redis.zIncrBy(keys.lbWrecks(postId), id, 1));
+      writes.push(
+        redis.hSet(keys.wreckInfo(postId), {
+          [id]: JSON.stringify({ owner: d.owner, epitaph: d.epitaph }),
+        })
+      );
+    }
+
     writes.push(
       redis.zAdd(keys.lbPilot(postId), {
         member: username,

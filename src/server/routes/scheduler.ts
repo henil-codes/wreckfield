@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { TaskRequest, TaskResponse } from '@devvit/web/server';
 import { ensureDailyPost } from '../core/post';
+import { summarizeYesterday } from '../core/summary';
 
 export const scheduler = new Hono();
 
@@ -15,6 +16,11 @@ scheduler.post('/daily-post', async (c) => {
     if (created) console.log(`[${task?.name ?? 'task'}] created ${postId}`);
   } catch (error) {
     console.error(`[daily-post] failed: ${error}`);
+  }
+  try {
+    await summarizeYesterday();
+  } catch (error) {
+    console.error(`[summary] failed: ${error}`);
   }
   return c.json<TaskResponse>({}, 200);
 });
