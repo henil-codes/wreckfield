@@ -22,6 +22,12 @@ export const keys = {
   user: (userId: string) => `user:${userId}`,
   /** hash: total, seen, lastBy (assists earned by a username's wrecks) */
   inbox: (username: string) => `inbox:${username}`,
+  /** sorted set: debrisId -> assists (for "most helpful wreck") */
+  lbWrecks: (postId: string) => `lb:${postId}:wrecks`,
+  /** hash: debrisId -> JSON { owner, epitaph } for wrecks that assisted */
+  wreckInfo: (postId: string) => `wreckinfo:${postId}`,
+  /** counter: attempts at the end-of-day summary for a UTC day */
+  summary: (dayKey: string) => `summary:${dayKey}`,
   /** sorted set: username -> pilotRank */
   lbPilot: (postId: string) => `lb:${postId}:pilot`,
   /** sorted set: username -> assists */
