@@ -28,6 +28,9 @@ import {
   savePlayer,
   loadStreak,
   saveStreak,
+  creditAssist,
+  loadInbox,
+  markInboxSeen,
 } from '../core/store';
 import { advanceStreak, liveStreak } from '../../shared/streak';
 import { readLeaderboard } from '../core/leaderboard';
@@ -38,22 +41,28 @@ const fail = (message: string): ErrorResponse => ({ type: 'error', message });
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
 api.get('/field', async (c) => {
-  const { postId, userId, username } = context;
+  const { postId, userId, username, subredditName } = context;
   if (!postId) return c.json(fail('Open this from a Wreckfield post.'), 400);
 
   const day = await loadDay(postId);
-  if (!day) return c.json(fail('This post has no Wreckfield field.'), 404);
+  if (!day)
+    return c.json(
+      fail('This post is from an older version. Open the latest Wreckfield.'),
+      404
+    );
 
   const count = await launchCount(postId);
-  const [debris, stats, me] = await Promise.all([
+  const [debris, stats, me, inbox] = await Promise.all([
     loadDebris(postId, count, day.plan.graveyard),
     loadStats(postId),
     userId ? loadPlayer(postId, userId, day.field) : Promise.resolve(null),
+    username ? loadInbox(username) : Promise.resolve(null),
   ]);
 
   return c.json<FieldResponse>({
     type: 'field',
     postId,
+    subredditName: subredditName ?? 'WreckfieldGame',
     username: username ?? null,
     dayKey: day.plan.dayKey,
     dayNumber: day.plan.dayNumber,
@@ -63,7 +72,14 @@ api.get('/field', async (c) => {
     debris,
     me,
     stats,
+    inbox,
   });
+});
+
+api.post('/inbox/seen', async (c) => {
+  const { username } = context;
+  if (username) await markInboxSeen(username);
+  return c.json({ type: 'ok' });
 });
 
 api.post('/launch', async (c) => {
@@ -108,6 +124,7 @@ api.post('/launch', async (c) => {
     stagesUsed: stage,
     tutorialDone: true,
     pastTrails: [...before.pastTrails],
+    outcomes: [...before.outcomes, result.outcome],
   };
   let wreck: Debris | null = null;
   let score: LaunchResponse['score'] = null;
@@ -150,6 +167,7 @@ api.post('/launch', async (c) => {
     );
     for (const owner of assistsTo) {
       writes.push(redis.zIncrBy(keys.lbAssists(postId), owner, 1));
+      writes.push(creditAssist(owner, username));
     }
   } else {
     const at = result.wreck ? placeWreck(field, result.wreck) : null;

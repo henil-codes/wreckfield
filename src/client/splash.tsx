@@ -66,6 +66,12 @@ export const Splash = () => {
               ? `${data.weekday} · ${data.debris.length} debris · ${data.stats.landings} landed`
               : 'One shot a day. Every miss stays.')}
         </p>
+        {data?.inbox && (
+          <p className="mt-1 text-xs font-semibold text-[#ffcf6b]">
+            ★ Your wrecks helped {data.inbox.assists}{' '}
+            {data.inbox.assists === 1 ? 'pilot' : 'pilots'} land
+          </p>
+        )}
       </div>
       <canvas ref={canvasRef} className="flex-1 w-full min-h-0" />
       <div className="flex justify-center pb-4 pt-2">

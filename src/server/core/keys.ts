@@ -20,6 +20,8 @@ export const keys = {
   player: (postId: string, userId: string) => `player:${postId}:${userId}`,
   /** hash: per-user, across days (tutorialDone, ...) */
   user: (userId: string) => `user:${userId}`,
+  /** hash: total, seen, lastBy (assists earned by a username's wrecks) */
+  inbox: (username: string) => `inbox:${username}`,
   /** sorted set: username -> pilotRank */
   lbPilot: (postId: string) => `lb:${postId}:pilot`,
   /** sorted set: username -> assists */
