@@ -12,6 +12,7 @@ import {
   type Vec,
 } from '../../shared/physics';
 import { keys } from './keys';
+import { Streak } from '../../shared/streak';
 
 /** Debris as stored: strength is derived from `born` (launch number) on read. */
 export type StoredDebris = Omit<Debris, 'strength'> & { born: number };
@@ -224,4 +225,23 @@ export async function loadStats(postId: string): Promise<CommunityStats> {
     players: Number(h.players ?? 0) || 0,
     landings: Number(h.landings ?? 0) || 0,
   };
+}
+
+// ---------- Streak ----------
+export async function loadStreak(userId: string): Promise<Streak> {
+  const h = await redis.hGetAll(keys.user(userId));
+  return {
+    current: Number(h.streak ?? 0) || 0,
+    best: Number(h.bestStreak ?? 0) || 0,
+    lastDay: h.lastDay ?? null,
+  };
+}
+
+export async function saveStreak(userId: string, s: Streak): Promise<void> {
+  if (s.lastDay === null) return;
+  await redis.hSet(keys.user(userId), {
+    streak: String(s.current),
+    breakStreak: String(s.best),
+    lastDay: s.lastDay,
+  });
 }

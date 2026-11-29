@@ -13,6 +13,7 @@ import { dayLabel } from '../shared/daily';
 import { STAGES_PER_DAY } from '../shared/physics';
 import { fetchField, postLaunch } from './api';
 import { Engine, IGNITION_MS } from './game/engine';
+import { Results } from './game/Results';
 
 type Panel = { title: string; big: string | null; lines: string[] };
 
@@ -205,7 +206,7 @@ export const App = () => {
       )}
 
       {panel && panelOpen && (
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(92vw,380px)] p-5 rounded-2xl bg-[#0b0f22ee] border border-[#2a3160] text-center shadow-[0_0_40px_#000]">
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(92vw,380px)] max-h-[88vh] overflow-y-auto p-5 rounded-2xl bg-[#0b0f22ee] border border-[#2a3160] text-center shadow-[0_0_40px_#000]">
           <h2 className="text-[22px] font-bold mb-2">{panel.title}</h2>
           {panel.big && (
             <p className="text-[34px] font-extrabold text-[#5cf2ff]">
@@ -217,6 +218,7 @@ export const App = () => {
               {l}
             </p>
           ))}
+          <Results />
           <button
             className="mt-3 px-4 py-2 rounded-full border border-[#5cf2ff] text-[#5cf2ff] text-sm"
             onClick={() => setPanelOpen(false)}

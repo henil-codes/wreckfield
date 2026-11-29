@@ -56,3 +56,28 @@ export type LaunchResponse = {
 };
 
 export type ErrorResponse = { type: 'error'; message: string };
+
+export type LeaderRow = {
+  /** 1-based position */
+  rank: number;
+  username: string;
+  /** Pilots: pilotRank (decode with decodePilotRank). Assists: count. */
+  value: number;
+};
+
+export type Leaderboard = {
+  top: LeaderRow[];
+  /** The viewer's row, even when outside the top. null if not on the board. */
+  me: LeaderRow | null;
+  /** Everyone on the board. */
+  total: number;
+};
+
+export type ResultResponse = {
+  type: 'results';
+  pilots: Leaderboard;
+  assists: Leaderboard;
+  /** null when logged out. */
+  streak: { current: number; best: number } | null;
+  stats: CommunityStats;
+};

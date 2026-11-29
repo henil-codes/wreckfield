@@ -43,6 +43,15 @@
       }
     ]
   },
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post",
+        "cron": "1 * * * *"
+      }
+    }
+  }
+  ,
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"
   },

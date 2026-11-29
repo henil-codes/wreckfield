@@ -13,6 +13,11 @@ const postUrl = (postId: string) =>
 menu.post('/post-create', async (c) => {
   try {
     const { postId, created } = await ensureDailyPost(false);
+    if (!postId) {
+      return c.json<UiResponse>({
+        showToast: "Today's post is being created. Try again in a minute.",
+      });
+    }
     return c.json<UiResponse>({
       showToast: created
         ? "Created today's Wreckfield"
@@ -29,6 +34,7 @@ menu.post('/post-create', async (c) => {
 menu.post('/post-create-test', async (c) => {
   try {
     const { postId } = await ensureDailyPost(true);
+    if (!postId) throw new Error('no post id');
     return c.json<UiResponse>({
       showToast: 'Created a test field',
       navigateTo: postUrl(postId),

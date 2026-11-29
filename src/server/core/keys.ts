@@ -4,6 +4,10 @@ export const keys = {
   day: (postId: string) => `day:${postId}`,
   /** postId of the daily post for a UTC day */
   dayPost: (dayKey: string) => `daypost:${dayKey}`,
+  /** lock while a day's post is being created (scheduler vs menu) */
+  dayPostLock: (daykey: string) => `lock:daypost:${daykey}`,
+  /** postId of the daily post currently pinned */
+  pinned: () => 'pinned',
   /** hash: debrisId -> JSON StoredDebris */
   debris: (postId: string) => `debris:${postId}`,
   /** counter: total launches on the post (drives debris fading) */

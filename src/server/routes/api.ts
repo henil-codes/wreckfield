@@ -5,6 +5,7 @@ import type {
   FieldResponse,
   LaunchResponse,
   PlayerState,
+  ResultResponse,
 } from '../../shared/api';
 import { epitaphFor } from '../../shared/epitaphs';
 import {
@@ -25,7 +26,11 @@ import {
   loadPlayer,
   loadStats,
   savePlayer,
+  loadStreak,
+  saveStreak,
 } from '../core/store';
+import { advanceStreak, liveStreak } from '../../shared/streak';
+import { readLeaderboard } from '../core/leaderboard';
 
 export const api = new Hono();
 
@@ -112,7 +117,14 @@ api.post('/launch', async (c) => {
   const writes: Promise<unknown>[] = [
     redis.hSet(keys.user(userId), { tutorialDone: '1' }),
   ];
-  if (stage === 1) writes.push(redis.hIncrBy(keys.stats(postId), 'players', 1));
+  if (stage === 1) {
+    writes.push(redis.hIncrBy(keys.stats(postId), 'players', 1));
+    writes.push(
+      loadStreak(userId).then((s) =>
+        saveStreak(userId, advanceStreak(s, plan.dayKey))
+      )
+    );
+  }
 
   if (result.outcome === 'landed') {
     const others = usedDebris(result, debris, username);
@@ -178,6 +190,30 @@ api.post('/launch', async (c) => {
     usedOwnWreck,
     me,
     debris: debrisAfter,
+    stats,
+  });
+});
+
+api.get('/results', async (c) => {
+  const { postId, userId, username } = context;
+  if (!postId) return c.json(fail('Open this from a Wreckfield post.'), 400);
+
+  const me = username ?? null;
+  const [pilots, assists, stats, streak] = await Promise.all([
+    readLeaderboard(keys.lbPilot(postId), me),
+    readLeaderboard(keys.lbAssists(postId), me),
+    loadStats(postId),
+    userId ? loadStreak(userId) : Promise.resolve(null),
+  ]);
+  const today = new Date().toISOString().slice(0, 10);
+
+  return c.json<ResultResponse>({
+    type: 'results',
+    pilots,
+    assists,
+    streak: streak
+      ? { current: liveStreak(streak, today), best: streak.best }
+      : null,
     stats,
   });
 });
