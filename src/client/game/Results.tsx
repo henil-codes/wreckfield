@@ -1,7 +1,21 @@
 import { useEffect, useState } from 'react';
+import { showToast } from '@devvit/web/client';
 import type { LeaderRow, Leaderboard, ResultResponse } from '../../shared/api';
 import { decodePilotRank } from '../../shared/physics';
+import { shareText, type ShareInput } from '../../shared/share.ts';
 import { fetchResult } from '../api';
+
+/** Everything shareText needs except the assists count (read from the board) */
+export type ShareContext = Omit<ShareInput, 'assists'>;
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 type Tab = 'pilots' | 'assists';
 
@@ -12,7 +26,7 @@ function pilotText(value: number): string {
 }
 
 function assistText(value: number): string {
-  return value === 1 ? '1 assist' : `${value} assists.`;
+  return value === 1 ? '1 assist' : `${value} assists`;
 }
 
 function Row({
@@ -73,7 +87,7 @@ function Board({
 }
 
 /** Today's leaderbords and the viewer's streak. Fetches when shown. */
-export function Results() {
+export function Results({ share }: { share: ShareContext | null }) {
   const [data, setData] = useState<ResultResponse | null>(null);
   const [error, setError] = useState(false);
   const [tab, setTab] = useState<Tab>('pilots');
@@ -145,9 +159,29 @@ export function Results() {
       )}
       <p className="mt-2 text-center text-[11px] text-[#5a6290]">
         {tab === 'pilots'
-          ? 'Fewer launches first, then the softest thing.'
+          ? 'Fewest launches first, then the softest landing'
           : 'Landings that bent around your wrecks'}
       </p>
+      {share && share.outcomes.length > 0 && (
+        <button
+          className="mt-4 w-full py-2.5 rounded-full font-bold tracking-[0.14em] text-sm text-[#05060d] bg-[#ffcf6b] active:scale-95"
+          onClick={() => {
+            const text = shareText({
+              ...share,
+              assists: data.assists.me?.value ?? 0,
+            });
+            void copyText(text).then((ok) =>
+              showToast(
+                ok
+                  ? 'Result copied. Paste it in the comments!'
+                  : 'Could not copy on this device'
+              )
+            );
+          }}
+        >
+          SHARE RESULT
+        </button>
+      )}
     </div>
   );
 }

@@ -11,9 +11,9 @@ import type {
 } from '../shared/api';
 import { dayLabel } from '../shared/daily';
 import { STAGES_PER_DAY } from '../shared/physics';
-import { fetchField, postLaunch } from './api';
+import { fetchField, markInboxSeen, postLaunch } from './api';
 import { Engine, IGNITION_MS } from './game/engine';
-import { Results } from './game/Results';
+import { Results, type ShareContext } from './game/Results';
 
 type Panel = { title: string; big: string | null; lines: string[] };
 
@@ -91,6 +91,8 @@ export const App = () => {
   const [note, setNote] = useState(AIM_HINT);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
+  const [me, setMe] = useState<PlayerState | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
 
   // Create the canvas engine once, then load today's field.
   useEffect(() => {
@@ -105,6 +107,15 @@ export const App = () => {
         if (!alive) return;
         setData(d);
         const me = d.me;
+        setMe(me);
+        if (d.inbox) {
+          const n = d.inbox.assists;
+          const by = d.inbox.lastBy ? ` (latest: u/${d.inbox.lastBy})` : '';
+          setBanner(
+            `While you were away, your wrecks helped ${n} ${n === 1 ? 'pilot' : 'pilots'} land${by}`
+          );
+          void markInboxSeen().catch(() => undefined);
+        }
         engine.setScene({
           field: d.field,
           debris: d.debris,
@@ -147,6 +158,7 @@ export const App = () => {
       const [res] = await Promise.all([postLaunch(v), wait(IGNITION_MS)]);
       setNote(`Stage ${res.stage} away`);
       await engine.fly(res.path, res.steps);
+      setMe(res.me);
       engine.setScene({
         field: data.field,
         debris: res.debris,
@@ -170,7 +182,23 @@ export const App = () => {
     }
   }, [data, busy]);
 
-  const stage = data?.me ? Math.min(data.me.stagesUsed + 1, STAGES_PER_DAY) : 1;
+  // Hide the "while you were away" banner after a few seconds.
+  useEffect(() => {
+    if (!banner) return;
+    const t = setTimeout(() => setBanner(null), 8000);
+    return () => clearTimeout(t);
+  }, [banner]);
+  const stage = me ? Math.min(me.stagesUsed + 1, STAGES_PER_DAY) : 1;
+  const share: ShareContext | null =
+    data && me
+      ? {
+          dayNumber: data.dayNumber,
+          weekday: data.weekday,
+          outcomes: me.outcomes,
+          score: me.score,
+          subredditName: data.subredditName,
+        }
+      : null;
   const header = data
     ? `${dayLabel(data.dayNumber)} · ${data.field.archetype.toUpperCase()}${data.graveyard ? ' · GRAVEYARD SUNDAY' : ''}`
     : 'Wreckfield';
@@ -185,6 +213,15 @@ export const App = () => {
       <div className="absolute top-2 inset-x-0 px-3 text-center text-[13px] font-semibold tracking-wide pointer-events-none [text-shadow:0_0_8px_#000]">
         {error ?? `${header} · stage ${stage}/${STAGES_PER_DAY} — ${note}`}
       </div>
+
+      {banner && (
+        <button
+          className="absolute top-9 left-1/2 -translate-x-1/2 w-[min(92vw, 420px)] px-4 rounded-xl text-[13px] font-semibold text-[#05060d] shadow-[0_0_24px_#ffcf6b66]"
+          onClick={() => setBanner(null)}
+        >
+          ★ {banner}
+        </button>
+      )}
 
       {panel && !panelOpen && (
         <button
@@ -218,7 +255,7 @@ export const App = () => {
               {l}
             </p>
           ))}
-          <Results />
+          <Results share={share} />
           <button
             className="mt-3 px-4 py-2 rounded-full border border-[#5cf2ff] text-[#5cf2ff] text-sm"
             onClick={() => setPanelOpen(false)}

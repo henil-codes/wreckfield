@@ -30,3 +30,7 @@ export async function fetchResult(): Promise<ResultResponse> {
   if (data.type === 'error') throw new Error(data.message);
   return data;
 }
+
+export async function markInboxSeen(): Promise<void> {
+  await fetch('/api/inbox/seen', { method: 'POST' });
+}

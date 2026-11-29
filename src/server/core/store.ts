@@ -1,5 +1,5 @@
 import { redis } from '@devvit/web/server';
-import type { CommunityStats, PlayerState } from '../../shared/api';
+import type { CommunityStats, PlayerState, Inbox } from '../../shared/api';
 import type { DayPlan } from '../../shared/daily';
 import {
   ARCHETYPES,
@@ -9,6 +9,7 @@ import {
   type Debris,
   type Field,
   type Planet,
+  type StageOutcome,
   type Vec,
 } from '../../shared/physics';
 import { keys } from './keys';
@@ -103,6 +104,23 @@ function toTrails(v: unknown): number[][] {
   return out;
 }
 
+const STAGE_OUTCOMES: readonly StageOutcome[] = [
+  'landed',
+  'crashed',
+  'lost',
+  'timeout',
+];
+
+function toOutcomes(v: unknown): StageOutcome[] {
+  if (!Array.isArray(v)) return [];
+  const out: StageOutcome[] = [];
+  for (const o of v) {
+    const known = STAGE_OUTCOMES.find((k) => k === o);
+    if (known) out.push(known);
+  }
+  return out;
+}
+
 // ---------- day ----------
 export async function saveDay(
   postId: string,
@@ -185,6 +203,7 @@ export async function loadPlayer(
   return {
     stagesUsed: Number(h.stagesUsed ?? 0) || 0,
     landed: h.landed === '1',
+    outcomes: toOutcomes(parseJson(h.outcomes)),
     start:
       Number.isFinite(x) && Number.isFinite(y) && h.startX !== undefined
         ? { x, y }
@@ -206,6 +225,7 @@ export async function savePlayer(
     startX: String(p.start.x),
     startY: String(p.start.y),
     trails: JSON.stringify(p.pastTrails),
+    outcomes: JSON.stringify(p.outcomes),
   };
   if (p.score !== null) fields.score = String(p.score);
   await redis.hSet(keys.player(postId, userId), fields);
@@ -244,4 +264,24 @@ export async function saveStreak(userId: string, s: Streak): Promise<void> {
     breakStreak: String(s.best),
     lastDay: s.lastDay,
   });
+}
+
+// ---------- inbox ("your wrecks helped N pilots while you were away") ----------
+export async function creditAssist(owner: string, by: string): Promise<void> {
+  await redis.hIncrBy(keys.inbox(owner), 'total', 1);
+  await redis.hSet(keys.inbox(owner), { lastBy: by });
+}
+
+/** Unseen assists, or null if there are none. Does not mark them seen. */
+export async function loadInbox(username: string): Promise<Inbox | null> {
+  const h = await redis.hGetAll(keys.inbox(username));
+  const unseen = (Number(h.total ?? 0) || 0) - (Number(h.seen ?? 0) || 0);
+  return unseen > 0 ? { assists: unseen, lastBy: h.lastBy ?? null } : null;
+}
+
+export async function markInboxSeen(username: string): Promise<void> {
+  const total = await redis.hGet(keys.inbox(username), 'total');
+  if (total !== undefined) {
+    await redis.hSet(keys.inbox(username), { seen: total });
+  }
 }

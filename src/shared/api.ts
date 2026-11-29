@@ -12,6 +12,15 @@ export type PlayerState = {
   score: number | null;
   /** False until this Reddit user's first launch ever. */
   tutorialDone: boolean;
+  /** Outcome of each stage played today, in order. */
+  outcomes: StageOutcome[];
+};
+
+/**Assists the viewer's wrecks earned (any post) since they lost looked. */
+export type Inbox = {
+  assists: number;
+  /** Most recent pilot who landed using one of the viewer's wrecks. */
+  lastBy: string | null;
 };
 
 export type CommunityStats = {
@@ -23,6 +32,7 @@ export type CommunityStats = {
 export type FieldResponse = {
   type: 'field';
   postId: string;
+  subredditName: string;
   username: string | null;
   dayKey: string;
   dayNumber: number;
@@ -33,6 +43,8 @@ export type FieldResponse = {
   /** null when the viewer is logged out. */
   me: PlayerState | null;
   stats: CommunityStats;
+  /** Unseen assists; null when logged out or nothing new. */
+  inbox: Inbox | null;
 };
 
 export type LaunchRequest = { vx: number; vy: number };
