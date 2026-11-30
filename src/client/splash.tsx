@@ -48,11 +48,14 @@ export const Splash = () => {
       ignite: null,
       showZones: false,
       time: 0,
+      labels: new Set(),
+      me: null,
     });
   }, [data]);
 
   const me = data?.me;
   const done = me ? me.landed || me.stagesUsed >= STAGES_PER_DAY : false;
+  const played = me ? me.stagesUsed > 0 : false;
 
   return (
     <div className="fixed inset-0 flex flex-col bg-[#05060d] text-[#dfe6ff]">
@@ -60,11 +63,16 @@ export const Splash = () => {
         <h1 className="text-lg font-extrabold tracking-wide">
           {data ? dayLabel(data.dayNumber) : 'Wreckfield'}
         </h1>
+        {!played && !error && (
+          <p className="text-sm font-semibold text-[#ffdcb4]">
+            Every crash stays. Wrecks have gravity.
+          </p>
+        )}
         <p className="text-xs text-[#aab4e8]">
           {error ??
             (data
-              ? `${data.weekday} · ${data.debris.length} debris · ${data.stats.landings} landed`
-              : 'One shot a day. Every miss stays.')}
+              ? `${data.weekday} · ${data.debris.length} ${data.debris.length === 1 ? 'Wreck' : 'Wrecks'} · ${data.stats.landings} landed`
+              : 'Loading today’s field')}
         </p>
         {data?.inbox && (
           <p className="mt-1 text-xs font-semibold text-[#ffcf6b]">

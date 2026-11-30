@@ -26,7 +26,14 @@ export type Scene = {
   pastTrails: number[][];
   /** Show the curved guide (first launch ever only). */
   tutorial: boolean;
+  /** Viewer's username(their wrecks are always labelled). */
+  me: string | null;
 };
+
+/** A press that moves less than this (CSS px) is a tap, not a drag. */
+const TAP_SLOP = 8;
+/** How close (CSS px) a tap must be to a wreck to select it. */
+const TAP_RADIUS = 30;
 
 type Flight = { path: number[]; steps: number; t: number; done: () => void };
 
@@ -42,6 +49,8 @@ export class Engine {
   private scene: Scene | null = null;
   private inputEnabled = false;
   private dragFrom: Vec | null = null;
+  private downAt: { x: number; y: number } | null = null;
+  private focusId: string | null = null;
   private launch: Vec | null = null;
   private ghost: number[] | null = null;
   private probe: Vec | null = null;
@@ -126,7 +135,9 @@ export class Engine {
   }
 
   private readonly onDown = (e: PointerEvent): void => {
-    if (!this.inputEnabled || !this.scene) return;
+    if (!this.scene) return;
+    this.downAt = { x: e.clientX, y: e.clientY };
+    if (!this.inputEnabled) return;
     this.canvas.setPointerCapture(e.pointerId);
     this.dragFrom = this.eventWorld(e);
   };
@@ -155,9 +166,39 @@ export class Engine {
     this.onArmed(true);
   };
 
-  private readonly onUp = (): void => {
+  private readonly onUp = (e: PointerEvent): void => {
     this.dragFrom = null;
+    const down = this.downAt;
+    this.downAt = null;
+    const scene = this.scene;
+    if (!down || !scene) return;
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > TAP_SLOP) return;
+    // A tap: show(or hide) the label of the nearest wreck.
+    const p = this.eventWorld(e);
+    let best: Debris | null = null;
+    let bestD = TAP_RADIUS / this.view.scale;
+    for (const d of scene.debris) {
+      const dd = Math.hypot(d.x - p.x, d.y - p.y);
+      if (dd < bestD) {
+        bestD = dd;
+        best = d;
+      }
+    }
+    this.focusId = best && best.id !== this.focusId ? best.id : null;
   };
+
+  /** Labelled wrecks: yours, the newest, the tapped one, and any bending you. */
+  private labelIds(scene: Scene): Set<string> {
+    const ids = new Set<string>();
+    const newest = scene.debris[0];
+    if (newest) ids.add(newest.id);
+    if (this.focusId) ids.add(this.focusId);
+    for (const d of scene.debris) {
+      if (scene.me !== null && d.owner === scene.me) ids.add(d.id);
+    }
+    for (const [id, p] of this.pulses) if (p > 0.15) ids.add(id);
+    return ids;
+  }
 
   private readonly resize = (): void => {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -235,6 +276,8 @@ export class Engine {
         ignite,
         showZones: false,
         time: this.clock,
+        labels: this.labelIds(scene),
+        me: scene.me,
       });
     }
     this.raf = requestAnimationFrame(this.frame);
