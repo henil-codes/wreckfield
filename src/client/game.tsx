@@ -22,6 +22,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const AIM_HINT = 'Drag anywhere to aim, then LAUNCH';
 
 function communityLine(s: CommunityStats): string {
+  const pilots = s.players === 1 ? '1 pilot': `${s.players} pilots`
   return `${s.landings} landed · ${s.players} pilots today`;
 }
 

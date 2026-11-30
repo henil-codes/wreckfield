@@ -76,7 +76,7 @@ function Board({
           mine={r.username === me?.username}
         />
       ))}
-      {me && meInTop && (
+      {me && !meInTop && (
         <>
           <li className="text-center text-[#5a6290] leading-3">⋯</li>
           <Row row={me} text={format(me.value)} mine />
