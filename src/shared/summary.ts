@@ -1,5 +1,5 @@
-import { dayLabel } from './daily';
-import { decodePilotRank } from './physics';
+import { dayLabel } from './daily.ts';
+import { decodePilotRank } from './physics/scoring.ts';
 
 export type DaySummary = {
   dayNumber: number;

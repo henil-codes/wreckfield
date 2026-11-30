@@ -29,6 +29,10 @@ export type Scene = {
   ignite: number | null;
   showZones: boolean;
   time: number;
+  /** Debris ids whose name + epitaph label is shown. */
+  labels: ReadonlySet<string>;
+  /** Viewer's username, to mark their own wrecks. */
+  me: string | null;
 };
 
 const PLANET_HUES = [265, 200, 330, 25, 160, 45];
@@ -165,10 +169,7 @@ export function render(
   ctx.lineTo(l.x + 30, l.y + 18);
   ctx.stroke();
 
-  // Debris
-  const fontPx = 11;
-  ctx.font = `600 ${fontPx * px}px system-ui, sans-serif`;
-  ctx.textAlign = 'center';
+  // Debris (labels are drawn last, on top of everything)
   for (const d of s.debris) {
     const pulse = s.pulses.get(d.id) ?? 0;
     const a = 0.35 + 0.65 * d.strength;
@@ -186,10 +187,6 @@ export function render(
     ctx.fillStyle = `rgba(255, 214, 150, ${a})`;
     ctx.fillRect(-size / 2, -size / 2, size, size);
     ctx.restore();
-    ctx.fillStyle = `rgba(255, 220, 180, ${0.45 + 0.55 * Math.max(pulse, d.strength * 0.6)})`;
-    ctx.fillText(`u/${d.owner}`, d.x, d.y - size - 14 * px);
-    ctx.fillStyle = `rgba(200, 190, 230, ${0.35 + 0.5 * Math.max(pulse, d.strength * 0.5)})`;
-    ctx.fillText(`"${d.epitaph}"`, d.x, d.y - size - 2 * px);
   }
 
   // Earlier stages today: faint full paths, so a miss teaches you the gravity.
@@ -292,6 +289,109 @@ export function render(
     circle(ctx, p, 5);
     ctx.fill();
   }
+
+  drawLabels(ctx, s, px);
+}
+
+const short = (name: string) =>
+  name.length > 16 ? `${name.slice(0, 15)}…` : name;
+
+/** Name + epitaph cards for selected wrecks, kept inside the arena. */
+function drawLabels(ctx: CanvasRenderingContext2D, s: Scene, px: number): void {
+  if (s.labels.size === 0) return;
+  ctx.font = `600 ${11 * px}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const d of s.debris) {
+    if (!s.labels.has(d.id)) continue;
+    const mine = s.me !== null && d.owner === s.me;
+    const name = mine ? 'your wreck' : `u/${short(d.owner)}`;
+    const epitaph = `"${d.epitaph}"`;
+    const w =
+      Math.max(ctx.measureText(name).width, ctx.measureText(epitaph).width) +
+      16 * px;
+    const h = 34 * px;
+    const gap = (6 + 5 * d.strength) / 2 + 10 * px;
+    const { cx, top } = placeLabel(s.field.beacon, d, w, h, gap, px);
+    ctx.fillStyle = 'rgba(5, 6, 13, 0.85)';
+    ctx.strokeStyle = mine
+      ? 'rgba(93, 242, 255, 0.6)'
+      : 'rgba(255, 190, 110, 0.45)';
+    ctx.lineWidth = 1 * px;
+    roundReact(ctx, cx - w / 2, top, w, h, 8 * px);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = mine ? '#8ff7ff' : '#ffdcb4';
+    ctx.fillText(name, cx, top + 11 * px);
+    ctx.fillStyle = '#c8bee6';
+    ctx.fillText(epitaph, cx, top + 24 * px);
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+
+/**
+ * Where to put a label box: above the wreck, else below, else beside it,
+ * staying inside the arena and off the beacon.
+ */
+function placeLabel(
+  beacon: Vec,
+  d: Vec,
+  w: number,
+  h: number,
+  gap: number,
+  px: number
+): { cx: number; top: number } {
+  const m = 4 * px;
+  const clampX = (x: number) =>
+    Math.min(Math.max(x, w / 2 + m), WORLD_W - w / 2 - m);
+  const clampY = (y: number) => Math.min(Math.max(y, m), WORLD_H - h - m);
+  const options = [
+    { cx: clampX(d.x), top: d.y - gap - h },
+    { cx: clampX(d.x), top: d.y + gap },
+    { cx: d.x + gap + w / 2, top: clampY(d.y - h / 2) },
+    { cx: d.x - gap - w / 2, top: clampY(d.y - h / 2) },
+  ];
+  const fits = (o: { cx: number; top: number }) =>
+    o.top >= m &&
+    o.top + h <= WORLD_H - m &&
+    o.cx - w / 2 >= m &&
+    o.cx + w / 2 <= WORLD_W - m &&
+    !coversBeacon(beacon, o.cx, o.top, w, h);
+  const best = options.find(fits);
+  if (best) return best;
+  const below = options[1];
+  const above = options[0];
+  return above && above.top >= m ? above : (below ?? { cx: d.x, top: d.y });
+}
+
+/** Does a label box (centered at cx) overlap the beacon's capture area? */
+function coversBeacon(
+  b: Vec,
+  cx: number,
+  top: number,
+  w: number,
+  h: number
+): boolean {
+  const nx = Math.min(Math.max(b.x, cx - w / 2), cx + w / 2);
+  const ny = Math.min(Math.max(b.y, top), top + h);
+  return Math.hypot(b.x - nx, b.y - ny) < BEACON_CAPTURE_RADIUS + 24;
+}
+
+function roundReact(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 
 function circle(ctx: CanvasRenderingContext2D, c: Vec, r: number): void {
