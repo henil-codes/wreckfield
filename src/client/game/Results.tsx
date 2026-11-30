@@ -127,7 +127,7 @@ export function Results({ share }: { share: ShareContext | null }) {
     <div className="mt-4 text-left">
       {streak && streak.current > 0 && (
         <p className="mb-3 text-center text-sm text-[#ffcf6b]">
-          🔥 ${streak.current} Day streak
+          🔥 {streak.current} Day streak
           {streak.best > streak.current && ` · best ${streak.best}`}
         </p>
       )}
