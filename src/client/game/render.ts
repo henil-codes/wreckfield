@@ -296,14 +296,22 @@ export function render(
 const short = (name: string) =>
   name.length > 16 ? `${name.slice(0, 15)}…` : name;
 
-/** Name + epitaph cards for selected wrecks, kept inside the arena. */
+type Box = { cx: number; top: number; w: number; h: number };
+
+/**
+ * Name + epitaph cards, in priority order (s.labels is ordered). A label
+ * that would overlap one already drawn is skipped, except the first.
+ */
 function drawLabels(ctx: CanvasRenderingContext2D, s: Scene, px: number): void {
   if (s.labels.size === 0) return;
   ctx.font = `600 ${11 * px}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const d of s.debris) {
-    if (!s.labels.has(d.id)) continue;
+  const byId = new Map(s.debris.map((d) => [d.id, d]));
+  const taken: Box[] = [];
+  for (const id of s.labels) {
+    const d = byId.get(id);
+    if (!d) continue;
     const mine = s.me !== null && d.owner === s.me;
     const name = mine ? 'your wreck' : `u/${short(d.owner)}`;
     const epitaph = `"${d.epitaph}"`;
@@ -312,7 +320,10 @@ function drawLabels(ctx: CanvasRenderingContext2D, s: Scene, px: number): void {
       16 * px;
     const h = 34 * px;
     const gap = (6 + 5 * d.strength) / 2 + 10 * px;
-    const { cx, top } = placeLabel(s.field.beacon, d, w, h, gap, px);
+    const spot = placeLabel(s.field.beacon, d, w, h, gap, px, taken);
+    if (!spot) continue;
+    const { cx, top } = spot;
+    taken.push({ cx, top, w, h });
     ctx.fillStyle = 'rgba(5, 6, 13, 0.85)';
     ctx.strokeStyle = mine
       ? 'rgba(93, 242, 255, 0.6)'
@@ -331,7 +342,8 @@ function drawLabels(ctx: CanvasRenderingContext2D, s: Scene, px: number): void {
 
 /**
  * Where to put a label box: above the wreck, else below, else beside it,
- * staying inside the arena and off the beacon.
+ * staying inside the arena, off the beacon and off other labels.
+ * Returns null when nothing fits (only the first label is always shown).
  */
 function placeLabel(
   beacon: Vec,
@@ -339,8 +351,9 @@ function placeLabel(
   w: number,
   h: number,
   gap: number,
-  px: number
-): { cx: number; top: number } {
+  px: number,
+  taken: readonly Box[]
+): { cx: number; top: number } | null {
   const m = 4 * px;
   const clampX = (x: number) =>
     Math.min(Math.max(x, w / 2 + m), WORLD_W - w / 2 - m);
@@ -351,16 +364,25 @@ function placeLabel(
     { cx: d.x + gap + w / 2, top: clampY(d.y - h / 2) },
     { cx: d.x - gap - w / 2, top: clampY(d.y - h / 2) },
   ];
+  const overlaps = (o: { cx: number; top: number }) =>
+    taken.some(
+      (t) =>
+        Math.abs(o.cx - t.cx) < (w + t.w) / 2 + m &&
+        o.top < t.top + t.h + m &&
+        t.top < o.top + h + m
+    );
   const fits = (o: { cx: number; top: number }) =>
     o.top >= m &&
     o.top + h <= WORLD_H - m &&
     o.cx - w / 2 >= m &&
     o.cx + w / 2 <= WORLD_W - m &&
-    !coversBeacon(beacon, o.cx, o.top, w, h);
+    !coversBeacon(beacon, o.cx, o.top, w, h) &&
+    !overlaps(o);
   const best = options.find(fits);
   if (best) return best;
-  const below = options[1];
+  if (taken.length > 0) return null;
   const above = options[0];
+  const below = options[1];
   return above && above.top >= m ? above : (below ?? { cx: d.x, top: d.y });
 }
 

@@ -187,16 +187,19 @@ export class Engine {
     this.focusId = best && best.id !== this.focusId ? best.id : null;
   };
 
-  /** Labelled wrecks: yours, the newest, the tapped one, and any bending you. */
+  /**
+   * Labelled wrecks, most important first (render skips any that would
+   * overlap): the tapped one, any bending you right now, the newest, yours.
+   */
   private labelIds(scene: Scene): Set<string> {
     const ids = new Set<string>();
+    if (this.focusId) ids.add(this.focusId);
+    for (const [id, p] of this.pulses) if (p > 0.15) ids.add(id);
     const newest = scene.debris[0];
     if (newest) ids.add(newest.id);
-    if (this.focusId) ids.add(this.focusId);
     for (const d of scene.debris) {
       if (scene.me !== null && d.owner === scene.me) ids.add(d.id);
     }
-    for (const [id, p] of this.pulses) if (p > 0.15) ids.add(id);
     return ids;
   }
 
