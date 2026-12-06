@@ -11,11 +11,11 @@ One field a day. Three launches. Land on the beacon. Every ship that crashes sta
 
 ## How to play
 
-1. Drag to aim, then hit **LAUNCH**. You only see a straight aim line; gravity is yours to judge. (Your very first launch ever shows a short gravity guide.)
+1. Drag to aim, then hit **LAUNCH**. You only see a straight aim line; gravity is yours to judge. First-time players get on-field hints (where to land, which planet pulls, and that the edges don't bounce).
 2. You get **3 launches a day**. Each launch starts where the last one ended.
 3. Crash, and your ship becomes **debris** with a random epitaph. It stays on the field for everyone.
 4. Land using someone else's debris, and **they get the assist**.
-5. Fewer launches and a softer landing score higher.
+5. Score points for landing, a soft touchdown and slingshots. Every pilot appears on today's board, and your wrecks earn **+15 for every assist**.
 
 ## Why it's built for Reddit
 
