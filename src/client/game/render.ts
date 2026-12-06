@@ -145,9 +145,9 @@ export function render(
     circle(ctx, p, p.r);
     ctx.fill();
 
-    // Gravity: two faint rings that keep sinking into the planet.
+    // Gravity rings, only while first-timer hints are showing.
     ctx.lineWidth = 1.5 * px;
-    for (let ring = 0; ring < 2; ring++) {
+    for (let ring = 0; s.coach && ring < 2; ring++) {
       const t = (s.time * 0.35 + ring / 2 + i * 0.13) % 1;
       ctx.strokeStyle = `hsla(${hue}, 90%, 70%, ${0.28 * t})`;
       circle(ctx, p, p.r * (1.15 + 1.1 * (1 - t)));

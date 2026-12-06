@@ -45,6 +45,20 @@ export function simulateStage(
   const bx = field.beacon.x;
   const by = field.beacon.y;
 
+  // Launching from planet's surface (the spot after a crash): climbing out
+  // of its gravity well is free, so drag power means the same as anywhere.
+  for (const p of planets) {
+    const dx = x - p.x;
+    const dy = y - p.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < p.r + 2 * WRECk_SURFACE_GAP) {
+      const sp = Math.sqrt(vx * vx + vy * vy);
+      const k = Math.sqrt(sp * sp + (2 * p.mu) / d) / sp;
+      vx *= k;
+      vy *= k;
+    }
+  }
+
   const n = debris.length;
   const dX = new Float64Array(n);
   const dY = new Float64Array(n);
@@ -64,7 +78,7 @@ export function simulateStage(
   const epsD = DEBRIS_SOFTENING * DEBRIS_SOFTENING;
   const capR2 = BEACON_CAPTURE_RADIUS * BEACON_CAPTURE_RADIUS;
   const minX = -ARENA_MARGIN;
-  const maxX = WORLD_H + ARENA_MARGIN;
+  const maxX = WORLD_W + ARENA_MARGIN;
   const minY = -ARENA_MARGIN;
   const maxY = WORLD_H + ARENA_MARGIN;
 
