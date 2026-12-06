@@ -49,6 +49,8 @@ export const Splash = () => {
       showZones: false,
       time: 0,
       labels: new Set(),
+      coach: false,
+      hand: false,
       me: null,
     });
   }, [data]);

@@ -33,6 +33,10 @@ export type Scene = {
   labels: ReadonlySet<string>;
   /** Viewer's username, to mark their own wrecks. */
   me: string | null;
+  /** First-timer hints on the field: LAND HERE, gravity, no walls. */
+  coach: boolean;
+  /** Animated "drag down to aim" hand(until the first touch) */
+  hand: boolean;
 };
 
 const PLANET_HUES = [265, 200, 330, 25, 160, 45];
@@ -140,6 +144,15 @@ export function render(
     ctx.fillStyle = body;
     circle(ctx, p, p.r);
     ctx.fill();
+
+    // Gravity: two faint rings that keep sinking into the planet.
+    ctx.lineWidth = 1.5 * px;
+    for (let ring = 0; ring < 2; ring++) {
+      const t = (s.time * 0.35 + ring / 2 + i * 0.13) % 1;
+      ctx.strokeStyle = `hsla(${hue}, 90%, 70%, ${0.28 * t})`;
+      circle(ctx, p, p.r * (1.15 + 1.1 * (1 - t)));
+      ctx.stroke();
+    }
   });
 
   // Beacon
@@ -291,6 +304,139 @@ export function render(
   }
 
   drawLabels(ctx, s, px);
+  if (s.coach) drawCoach(ctx, s, px);
+}
+
+/** A small rounded tag with centered text. */
+function pill(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  cy: number,
+  color: string,
+  px: number
+): void {
+  ctx.font = `800 ${12 * px}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 20 * px;
+  const h = 24 * px;
+  // 30px side margin keeps tags clear of the "NO WALLS" edge text.
+  const m = 30 * px;
+  const x = Math.min(Math.max(cx, w / 2 + m), WORLD_W - w / 2 - m);
+  ctx.fillStyle = 'rgba(5, 6, 13, 0.85)';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5 * px;
+  roundReact(ctx, x - w / 2, cy - h / 2, w, h, h / 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, cy + 0.5 * px);
+  ctx.textBaseline = 'alphabetic';
+}
+
+/** First-timer hints, drawn on the field itself (people skip intro cards):
+ * where to go, what pull you, that edges don't bounce, and how to aim.
+ */
+function drawCoach(ctx: CanvasRenderingContext2D, s: Scene, px: number): void {
+  const b = s.field.beacon;
+  const bob = Math.sin(s.time * 4) * 4 * px;
+
+  // 1. goal
+  const above = b.y - BEACON_CAPTURE_RADIUS - 34 * px > 16 * px;
+  const ty = above
+    ? b.y - BEACON_CAPTURE_RADIUS - 22 * px + bob
+    : b.y + BEACON_CAPTURE_RADIUS + 22 * px - bob;
+  pill(ctx, 'LAND HERE', b.x, ty, '#5cf2ff', px);
+
+  // 2. Gravity, on the biggest planet.
+  let big = s.field.planets[0];
+  for (const p of s.field.planets) if (big && p.r > big.r) big = p;
+  if (big) {
+    const below = big.y + big.r + 30 * px;
+    const gy = below < WORLD_H - 20 * px ? below : big.y - big.r - 30 * px;
+    pill(ctx, 'GRAVITY PULLS YOU', big.x, gy, '#d6b8ff', px);
+  }
+
+  // 3. the side edges are open space, not walls.
+  const blink = 0.45 + 0.25 * Math.sin(s.time * 3);
+  ctx.strokeStyle = `rgba(255, 107, 127, ${blink})`;
+  ctx.lineWidth = 2 * px;
+  ctx.setLineDash([8 * px, 8 * px]);
+  ctx.beginPath();
+  ctx.moveTo(1 * px, 0);
+  ctx.lineTo(1 * px, WORLD_H);
+  ctx.moveTo(WORLD_W - 1 * px, 0);
+  ctx.moveTo(WORLD_W - 1 * px, WORLD_H);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = `800 ${11 * px}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = `rgba(255, 140, 155, ${blink + 0.2})`;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(side < 0 ? 14 * px : WORLD_W - 14 * px, WORLD_H * 0.55);
+    ctx.rotate((side * Math.PI) / 2);
+    ctx.fillText("NO WALLS · EDGES DON'T BOUNCE", 0, 4 * px);
+    ctx.restore();
+  }
+
+  // 4. How to aim: a finger pulling down, the arrow pointing up.
+  if (!s.hand) return;
+  const l = s.field.launcher;
+  const cycle = (s.time % 2.4) / 2.4;
+  const t = Math.min(Math.max((cycle - 0.15) / 0.55, 0), 1);
+  const ease = t * t * (3 - 2 * t);
+  const fade = cycle > 0.85 ? (1 - cycle) / 0.15 : Math.min(cycle / 0.15, 1);
+  const from = { x: l.x, y: l.y - 430 };
+  const finger = { x: from.x, y: from.y + 260 * ease };
+  ctx.globalAlpha = fade;
+  // Dotted drag line
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+  ctx.lineWidth = 2 * px;
+  ctx.setLineDash([3 * px, 6 * px]);
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(finger.x, finger.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Aim arrow growing from the ship, opposite the pull
+  if (ease > 0.05) {
+    const len = 50 + 170 * ease;
+    ctx.strokeStyle = '#ffcf6b';
+    ctx.fillStyle = '#ffcf6b';
+    ctx.lineWidth = 4 * px;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(l.x, l.y);
+    ctx.lineTo(l.x, l.y - len);
+    ctx.stroke();
+    const h = 12 * px;
+    ctx.beginPath();
+    ctx.moveTo(l.x, l.y - len - h);
+    ctx.lineTo(l.x - h * 0.6, l.y - len);
+    ctx.lineTo(l.x + h * 0.6, l.y - len);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Fingertip
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  circle(ctx, finger, 13 * px);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+  ctx.lineWidth = 2 * px;
+  circle(ctx, finger, (19 + 6 * (1 - ease)) * px);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  const side = l.x < WORLD_W / 2 ? 1 : -1;
+  pill(
+    ctx,
+    'DRAG DOWN TO AIM',
+    from.x + side * 230,
+    from.y + 110,
+    '#ffffff',
+    px
+  );
 }
 
 const short = (name: string) =>

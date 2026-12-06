@@ -30,6 +30,10 @@ export const keys = {
   summary: (dayKey: string) => `summary:${dayKey}`,
   /** sorted set: username -> pilotRank */
   lbPilot: (postId: string) => `lb:${postId}:pilot`,
+  /**sorted set: username -> today's points (landing score + assists points) */
+  lbPoints: (postId: string) => `lb:${postId}:points`,
+  /** hash: username -> short tag for the board ("ACE", "2 launches", ...) */
+  lbTags: (postId: string) => `lb:${postId}:tags`,
   /** sorted set: username -> assists */
   lbAssists: (postId: string) => `lb:${postId}:assists`,
 };

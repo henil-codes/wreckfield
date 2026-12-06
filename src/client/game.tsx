@@ -26,24 +26,6 @@ type Toast = { text: string; ms: number };
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-const INTRO_KEY = 'wreckfield:introSeen';
-
-function introSeen(): boolean {
-  try {
-    return localStorage.getItem(INTRO_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function rememberIntro(): void {
-  try {
-    localStorage.setItem(INTRO_KEY, '1');
-  } catch {
-    // private mode: the card just shows again next time
-  }
-}
-
 function communityLine(s: CommunityStats): string {
   const pilots = s.players === 1 ? '1 pilot' : `${s.players} pilots`;
   return `${s.landings} landed · ${pilots} today`;
@@ -106,7 +88,7 @@ function missText(res: LaunchResponse, firstEver: boolean): string {
         : `⛽ Out of fuel${tag}`;
   const next =
     res.outcome === 'lost'
-      ? 'Next launch starts from the same spot.'
+      ? 'The edges don’t bounce. Next launch starts from the same spot.'
       : 'Next launch starts here.';
   const teach = firstEver
     ? '\nYour wreck stays. If someone lands using it, you get the assist.'
@@ -149,78 +131,6 @@ function StageDots({ me }: { me: PlayerState | null }) {
   );
 }
 
-/** First-open explainer: the one idea that makes Wreckfield different. */
-function IntroCard({ onClose }: { onClose: () => void }) {
-  return (
-    <div className="absolute inset-0 flex items-center justify-center bg-[#05060daa] px-4">
-      <div className="w-[min(92vw,360px)] p-5 rounded-2xl bg-[#0b0f22f2] border border-[#2a3160] text-center shadow-[0_0_40px_#000]">
-        <svg viewBox="0 0 240 120" className="w-full h-auto mb-3">
-          <circle
-            cx="205"
-            cy="24"
-            r="16"
-            fill="none"
-            stroke="#5cf2ff55"
-            strokeWidth="2"
-          />
-          <circle cx="205" cy="24" r="9" fill="#5cf2ff66" />
-          <circle cx="205" cy="24" r="4" fill="#e8fdff" />
-          <circle cx="112" cy="70" r="18" fill="#ffaa3c33" />
-          <rect
-            x="106"
-            y="64"
-            width="12"
-            height="12"
-            fill="#ffd696"
-            transform="rotate(45 112 70)"
-          />
-          <path
-            d="M34 108 C 50 80, 70 70, 95 66 C 130 60, 150 92, 205 30"
-            fill="none"
-            stroke="#5cf2ff"
-            strokeWidth="2.5"
-            strokeDasharray="5 5"
-            strokeLinecap="round"
-          />
-          <path
-            d="M22 116 L34 108 L46 116"
-            fill="none"
-            stroke="#7d89c9"
-            strokeWidth="3"
-          />
-          <text
-            x="112"
-            y="104"
-            textAnchor="middle"
-            fill="#ffdcb4"
-            fontSize="11"
-            fontWeight="600"
-          >
-            someone’s wreck
-          </text>
-        </svg>
-        <h2 className="text-lg font-bold mb-2">Land on the beacon</h2>
-        <p className="text-sm text-[#c9d1f5] mb-1.5">
-          Drag to aim, then LAUNCH. You get <b>3 launches</b> a day.
-        </p>
-        <p className="text-sm text-[#c9d1f5] mb-1.5">
-          Every crash stays on the field, and{' '}
-          <b className="text-[#ffdcb4]">wrecks have gravity</b>.
-        </p>
-        <p className="text-sm text-[#c9d1f5] mb-4">
-          Your wreck might be what gets the next pilot home.
-        </p>
-        <button
-          className="px-8 py-2.5 rounded-full font-bold tracking-[0.14em] text-[#05060d] bg-[#5cf2ff] active:scale-95"
-          onClick={onClose}
-        >
-          GOT IT
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export const App = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
@@ -234,7 +144,6 @@ export const App = () => {
   const [panelOpen, setPanelOpen] = useState(true);
   const [me, setMe] = useState<PlayerState | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
-  const [intro, setIntro] = useState(false);
 
   // Create the canvas engine once, then load today's field.
   useEffect(() => {
@@ -266,19 +175,12 @@ export const App = () => {
           pastTrails: me ? me.pastTrails : [],
           tutorial: me ? !me.tutorialDone : false,
           me: d.username,
+          coach: !me || !me.tutorialDone,
         });
-        const fresh = !me || (!me.tutorialDone && me.stagesUsed === 0);
-        if (fresh && !introSeen()) setIntro(true);
         if (me && (me.landed || me.stagesUsed >= STAGES_PER_DAY)) {
           setPanel(donePanel(me, d.stats));
         } else if (me) {
           engine.setInputEnabled(true);
-          if (!me.tutorialDone) {
-            setToast({
-              text: 'First launch only: the dotted curve shows where gravity takes you.',
-              ms: 7000,
-            });
-          }
         }
       })
       .catch((e: unknown) => {
@@ -312,6 +214,7 @@ export const App = () => {
         pastTrails: res.me.pastTrails,
         tutorial: false,
         me: data.username,
+        coach: false,
       });
       const p = resultPanel(res);
       if (p) {
@@ -467,15 +370,6 @@ export const App = () => {
             View the field
           </button>
         </div>
-      )}
-
-      {intro && (
-        <IntroCard
-          onClose={() => {
-            rememberIntro();
-            setIntro(false);
-          }}
-        />
       )}
     </div>
   );
