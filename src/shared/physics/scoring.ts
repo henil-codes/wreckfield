@@ -5,7 +5,8 @@ export const ASSIST_POINTS = 15;
 export const ACE_BONUS = 60;
 export const TWO_STAGE_BONUS = 30;
 /** Landing at or above this speed earns no precision bonus. */
-export const PRECISION_ZERO_SPEED = 500;
+export const PRECISION_BEST_SPEED = 230;
+export const PRECISION_ZERO_SPEED = 600;
 
 export type RunSummary = {
   landed: boolean;
@@ -25,7 +26,9 @@ export type ScoreBreakdown = {
 };
 
 export function precisionBonus(landingSpeed: number): number {
-  const t = 1 - landingSpeed / PRECISION_ZERO_SPEED;
+  const t =
+    (PRECISION_ZERO_SPEED - landingSpeed) /
+    (PRECISION_ZERO_SPEED - PRECISION_BEST_SPEED);
   const c = t < 0 ? 0 : t > 1 ? 1 : t;
   return Math.round(PRECISION_MAX * c);
 }

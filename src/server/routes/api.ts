@@ -9,6 +9,7 @@ import type {
 } from '../../shared/api';
 import { epitaphFor } from '../../shared/epitaphs';
 import {
+  ASSIST_POINTS,
   STAGES_PER_DAY,
   pilotRank,
   placeWreck,
@@ -179,6 +180,7 @@ api.post('/launch', async (c) => {
     );
     for (const owner of assistsTo) {
       writes.push(redis.zIncrBy(keys.lbAssists(postId), owner, 1));
+      writes.push(redis.zIncrBy(keys.lbPoints(postId), owner, ASSIST_POINTS));
       writes.push(creditAssist(owner, username));
     }
   } else {
@@ -199,6 +201,11 @@ api.post('/launch', async (c) => {
     me.start = result.next;
     me.pastTrails.push(result.path.map(round1));
   }
+
+  writes.push(
+    redis.zIncrBy(keys.lbPoints(postId), username, score?.total ?? 0)
+  );
+  writes.push(redis.hSet(keys.lbTags(postId), { [username]: boardTag(me) }));
 
   writes.push(savePlayer(postId, userId, me));
   await Promise.all(writes);
@@ -229,8 +236,8 @@ api.get('/results', async (c) => {
   if (!postId) return c.json(fail('Open this from a Wreckfield post.'), 400);
 
   const me = username ?? null;
-  const [pilots, assists, stats, streak] = await Promise.all([
-    readLeaderboard(keys.lbPilot(postId), me),
+  const [board, assists, stats, streak] = await Promise.all([
+    readLeaderboard(keys.lbPoints(postId), me, keys.lbTags(postId)),
     readLeaderboard(keys.lbAssists(postId), me),
     loadStats(postId),
     userId ? loadStreak(userId) : Promise.resolve(null),
@@ -239,7 +246,7 @@ api.get('/results', async (c) => {
 
   return c.json<ResultResponse>({
     type: 'results',
-    pilots,
+    today: board,
     assists,
     streak: streak
       ? { current: liveStreak(streak, today), best: streak.best }
@@ -247,3 +254,11 @@ api.get('/results', async (c) => {
     stats,
   });
 });
+
+/** Short status shown next to a player's points on today's board. */
+function boardTag(me: PlayerState): string {
+  const n = me.stagesUsed;
+  if (me.landed) return n === 1 ? 'ACE' : `landed on launch ${n}`;
+  if (n >= STAGES_PER_DAY) return 'no landing';
+  return n === 1 ? '1 launch used' : `${n} launches used`;
+}

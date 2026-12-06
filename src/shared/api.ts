@@ -73,8 +73,10 @@ export type LeaderRow = {
   /** 1-based position */
   rank: number;
   username: string;
-  /** Pilots: pilotRank (decode with decodePilotRank). Assists: count. */
+  /** Today: points. Assists: count */
   value: number;
+  /** Today board only: "ACE", "landed on launch 2", "no landing", ... */
+  tag?: string;
 };
 
 export type Leaderboard = {
@@ -87,7 +89,8 @@ export type Leaderboard = {
 
 export type ResultResponse = {
   type: 'results';
-  pilots: Leaderboard;
+  /** Everyone who launched today, by points. */
+  today: Leaderboard;
   assists: Leaderboard;
   /** null when logged out. */
   streak: { current: number; best: number } | null;

@@ -20,12 +20,12 @@ test('ace with a slow landing and two slingshots', () => {
 
 test('two-stage and three-stage bonuses', () => {
   assert.equal(
-    scoreRun({ landed: true, stagesUsed: 2, landingSpeed: 500, slingshots: 0 })
+    scoreRun({ landed: true, stagesUsed: 2, landingSpeed: 600, slingshots: 0 })
       .total,
     130
   );
   assert.equal(
-    scoreRun({ landed: true, stagesUsed: 3, landingSpeed: 500, slingshots: 0 })
+    scoreRun({ landed: true, stagesUsed: 3, landingSpeed: 600, slingshots: 0 })
       .total,
     100
   );
@@ -45,7 +45,7 @@ test('fail score zero', () => {
 
 test('precision is clamped', () => {
   assert.equal(precisionBonus(-10), 50);
-  assert.equal(precisionBonus(250), 25);
+  assert.equal(precisionBonus(415), 25);
   assert.equal(precisionBonus(9999), 0);
 });
 

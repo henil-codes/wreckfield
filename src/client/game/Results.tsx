@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { showToast } from '@devvit/web/client';
 import type { LeaderRow, Leaderboard, ResultResponse } from '../../shared/api';
-import { decodePilotRank } from '../../shared/physics';
 import { shareText, type ShareInput } from '../../shared/share.ts';
 import { fetchResult } from '../api';
 
@@ -17,16 +16,15 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-type Tab = 'pilots' | 'assists';
+type Tab = 'today' | 'assists';
 
-function pilotText(value: number): string {
-  const { stagesUsed, precision } = decodePilotRank(value);
-  const how = stagesUsed === 1 ? 'ACE' : `${stagesUsed} launches`;
-  return `${how} · precision ${precision}`;
+function todayText(row: LeaderRow): string {
+  const pts = `${row.value} pts`;
+  return row.tag ? `${pts} · ${row.tag}` : pts;
 }
 
-function assistText(value: number): string {
-  return value === 1 ? '1 assist' : `${value} assists`;
+function assistText(row: LeaderRow): string {
+  return row.value === 1 ? '1 assist' : `${row.value} assists`;
 }
 
 function Row({
@@ -57,7 +55,7 @@ function Board({
   empty,
 }: {
   board: Leaderboard;
-  format: (value: number) => string;
+  format: (row: LeaderRow) => string;
   empty: string;
 }) {
   if (board.top.length === 0) {
@@ -72,14 +70,14 @@ function Board({
         <Row
           key={r.username}
           row={r}
-          text={format(r.value)}
+          text={format(r)}
           mine={r.username === me?.username}
         />
       ))}
       {me && !meInTop && (
         <>
           <li className="text-center text-[#5a6290] leading-3">⋯</li>
-          <Row row={me} text={format(me.value)} mine />
+          <Row row={me} text={format(me)} mine />
         </>
       )}
     </ol>
@@ -90,7 +88,7 @@ function Board({
 export function Results({ share }: { share: ShareContext | null }) {
   const [data, setData] = useState<ResultResponse | null>(null);
   const [error, setError] = useState(false);
-  const [tab, setTab] = useState<Tab>('pilots');
+  const [tab, setTab] = useState<Tab>('today');
 
   useEffect(() => {
     let alive = true;
@@ -132,8 +130,8 @@ export function Results({ share }: { share: ShareContext | null }) {
         </p>
       )}
       <div className="flex gap-1 p-1 mb-2 rounded-full bg-[#141a36]">
-        <button className={tabClass('pilots')} onClick={() => setTab('pilots')}>
-          PILOTS
+        <button className={tabClass('today')} onClick={() => setTab('today')}>
+          TODAY
         </button>
         <button
           className={tabClass('assists')}
@@ -142,11 +140,11 @@ export function Results({ share }: { share: ShareContext | null }) {
           ASSISTS
         </button>
       </div>
-      {tab === 'pilots' ? (
+      {tab === 'today' ? (
         <Board
-          board={data.pilots}
-          format={pilotText}
-          empty="Nobody has landed yet. Be the first."
+          board={data.today}
+          format={todayText}
+          empty="Nobody has launched yet. Be the first."
         />
       ) : (
         <Board
@@ -156,8 +154,8 @@ export function Results({ share }: { share: ShareContext | null }) {
         />
       )}
       <p className="mt-2 text-center text-[11px] text-[#5a6290]">
-        {tab === 'pilots'
-          ? 'Fewest launches first, then the softest landing'
+        {tab === 'today'
+          ? 'Landings + softness + slingshots, and +15 for every assist'
           : 'Landings that bent around your wrecks'}
       </p>
       {share && share.outcomes.length > 0 && (

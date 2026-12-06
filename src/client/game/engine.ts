@@ -28,6 +28,8 @@ export type Scene = {
   tutorial: boolean;
   /** Viewer's username(their wrecks are always labelled). */
   me: string | null;
+  /** First-timer hints on the field (until the first launch ever). */
+  coach: boolean;
 };
 
 /** A press that moves less than this (CSS px) is a tap, not a drag. */
@@ -51,6 +53,8 @@ export class Engine {
   private dragFrom: Vec | null = null;
   private downAt: { x: number; y: number } | null = null;
   private focusId: string | null = null;
+  /** Hides the "drag down" hand once the player touches the field. */
+  private touched = false;
   private launch: Vec | null = null;
   private ghost: number[] | null = null;
   private probe: Vec | null = null;
@@ -137,6 +141,7 @@ export class Engine {
   private readonly onDown = (e: PointerEvent): void => {
     if (!this.scene) return;
     this.downAt = { x: e.clientX, y: e.clientY };
+    this.touched = true;
     if (!this.inputEnabled) return;
     this.canvas.setPointerCapture(e.pointerId);
     this.dragFrom = this.eventWorld(e);
@@ -281,6 +286,8 @@ export class Engine {
         time: this.clock,
         labels: this.labelIds(scene),
         me: scene.me,
+        coach: scene.coach && !this.flight && this.igniteStart === null,
+        hand: scene.coach && !this.touched && !this.flight,
       });
     }
     this.raf = requestAnimationFrame(this.frame);
