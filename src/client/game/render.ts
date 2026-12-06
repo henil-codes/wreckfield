@@ -307,6 +307,32 @@ export function render(
   if (s.coach) drawCoach(ctx, s, px);
 }
 
+type Rect = { x: number; y: number; w: number; h: number };
+
+/** Where a pill goes (center x/y and size), kept clear of the edges. */
+function pillReact(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  cy: number,
+  px: number
+): Rect {
+  ctx.font = `800 ${12 * px}px system-ui, sans-serif`;
+  const w = ctx.measureText(text).width + 20 * px;
+  const h = 24 * px;
+  // 30px side margin keeps tags clear of the "NO WALLS" edge text.
+  const m = 30 * px;
+  const x = Math.min(Math.max(cx, w / 2 + m), WORLD_W - w / 2 - m);
+  return { x, y: cy, w, h };
+}
+
+function overlaps(a: Rect, b: Rect, gap: number): boolean {
+  return (
+    Math.abs(a.x - b.x) < (a.w + b.w) / 2 + gap &&
+    Math.abs(a.y - b.y) < (a.h + b.h) / 2 + gap
+  );
+}
+
 /** A small rounded tag with centered text. */
 function pill(
   ctx: CanvasRenderingContext2D,
@@ -315,24 +341,20 @@ function pill(
   cy: number,
   color: string,
   px: number
-): void {
-  ctx.font = `800 ${12 * px}px system-ui, sans-serif`;
+): Rect {
+  const r = pillReact(ctx, text, cx, cy, px);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const w = ctx.measureText(text).width + 20 * px;
-  const h = 24 * px;
-  // 30px side margin keeps tags clear of the "NO WALLS" edge text.
-  const m = 30 * px;
-  const x = Math.min(Math.max(cx, w / 2 + m), WORLD_W - w / 2 - m);
   ctx.fillStyle = 'rgba(5, 6, 13, 0.85)';
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.5 * px;
-  roundReact(ctx, x - w / 2, cy - h / 2, w, h, h / 2);
+  roundReact(ctx, r.x - r.w / 2, cy - r.h / 2, r.w, r.h, r.h / 2);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = color;
-  ctx.fillText(text, x, cy + 0.5 * px);
+  ctx.fillText(text, r.x, r.y + 0.5 * px);
   ctx.textBaseline = 'alphabetic';
+  return r;
 }
 
 /** First-timer hints, drawn on the field itself (people skip intro cards):
@@ -347,7 +369,7 @@ function drawCoach(ctx: CanvasRenderingContext2D, s: Scene, px: number): void {
   const ty = above
     ? b.y - BEACON_CAPTURE_RADIUS - 22 * px + bob
     : b.y + BEACON_CAPTURE_RADIUS + 22 * px - bob;
-  pill(ctx, 'LAND HERE', b.x, ty, '#5cf2ff', px);
+  const taken: Rect[] = [pill(ctx, 'LAND HERE', b.x, ty, '#5cf2ff', px)];
 
   // 2. Gravity, on the biggest planet.
   let big = s.field.planets[0];
@@ -355,7 +377,7 @@ function drawCoach(ctx: CanvasRenderingContext2D, s: Scene, px: number): void {
   if (big) {
     const below = big.y + big.r + 30 * px;
     const gy = below < WORLD_H - 20 * px ? below : big.y - big.r - 30 * px;
-    pill(ctx, 'GRAVITY PULLS YOU', big.x, gy, '#d6b8ff', px);
+    taken.push(pill(ctx, 'GRAVITY PULLS YOU', big.x, gy, '#d6b8ff', px));
   }
 
   // 3. the side edges are open space, not walls.
@@ -429,14 +451,13 @@ function drawCoach(ctx: CanvasRenderingContext2D, s: Scene, px: number): void {
   ctx.stroke();
   ctx.globalAlpha = 1;
   const side = l.x < WORLD_W / 2 ? 1 : -1;
-  pill(
-    ctx,
-    'DRAG DOWN TO AIM',
-    from.x + side * 230,
-    from.y + 110,
-    '#ffffff',
-    px
-  );
+  const tx = from.x + side * 230;
+  const spots = [from.y + 110, l.y - 80, from.y - 50, from.y + 200];
+  const free = spots.find((y) => {
+    const r = pillReact(ctx, 'DRAG DOWN TO AIM', tx, y, px);
+    return !taken.some((o) => overlaps(o, r, 6 * px));
+  });
+  pill(ctx, 'DRAG DOWN TO AIM', tx, free ?? from.y + 110, '#ffffff', px);
 }
 
 const short = (name: string) =>
