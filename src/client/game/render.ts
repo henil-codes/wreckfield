@@ -367,7 +367,7 @@ function drawCoach(ctx: CanvasRenderingContext2D, s: Scene, px: number): void {
   ctx.moveTo(1 * px, 0);
   ctx.lineTo(1 * px, WORLD_H);
   ctx.moveTo(WORLD_W - 1 * px, 0);
-  ctx.moveTo(WORLD_W - 1 * px, WORLD_H);
+  ctx.lineTo(WORLD_W - 1 * px, WORLD_H);
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.font = `800 ${11 * px}px system-ui, sans-serif`;
